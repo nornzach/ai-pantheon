@@ -826,6 +826,17 @@ export class PilgrimManager {
           p.pos.y = 0;
           p.state = 'WORSHIPPING';
         }
+      } else if (p.state === 'PARADE_FOLLOW') {
+        // Joyfully marching in single-file parade behind the Player's Hero Avatar!
+        const cyc = elapsed * 14 + p.animPhase;
+        bodyY = Math.abs(Math.sin(cyc)) * 0.14;
+        bodyPitch = 0.12;
+        bodyRoll = Math.sin(cyc * 0.5) * 0.08;
+        bootLStride = Math.sin(cyc) * 0.14;
+        bootRStride = -bootLStride;
+        armLPitch = -2.1 + Math.sin(cyc) * 0.35;
+        armRPitch = -2.1 - Math.sin(cyc) * 0.35;
+        scarfPitch = 0.42 + Math.sin(cyc) * 0.18;
       } else if (p.state === 'BELL_PROSTRATION') {
         p.stateTimer -= dt;
         if (p.bellDelay > 0) {

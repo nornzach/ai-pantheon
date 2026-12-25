@@ -144,6 +144,75 @@ class SacredAudioEngine {
     this.playTone(138.59, 0.9, 'sawtooth', 0.16, 0.08, 65);
     this.playTone(73.42, 1.5, 'triangle', 0.28, 0.12, 40);
   }
+
+  // Crisp hollow cyber wooden-fish "tok!" rising subtly with combo heat
+  playWoodfish(combo = 1, isCrit = false) {
+    if (this.muted) return;
+    this.init();
+    const semitone = Math.min(12, Math.floor((combo - 1) / 3));
+    const baseFreq = 520 * Math.pow(2, semitone / 18);
+    this.playTone(baseFreq, 0.11, 'triangle', isCrit ? 0.34 : 0.26, 0, baseFreq * 0.68);
+    this.playTone(baseFreq * 2.15, 0.07, 'sine', isCrit ? 0.16 : 0.1, 0.005, baseFreq * 1.45);
+    if (isCrit) {
+      this.playTone(baseFreq * 3.0, 0.22, 'sine', 0.12, 0.02);
+    }
+  }
+
+  // Active Pontiff skill cast shimmer
+  playSkillCast(slot = 1) {
+    if (this.muted) return;
+    this.init();
+    const roots = [329.63, 440, 392, 523.25];
+    const r = roots[(slot - 1) % roots.length];
+    this.playTone(r, 0.35, 'triangle', 0.22, 0);
+    this.playTone(r * 1.5, 0.45, 'sine', 0.16, 0.06);
+    this.playTone(r * 2.0, 0.55, 'sine', 0.1, 0.12);
+  }
+
+  // Urgent crisis radar ping
+  playCrisisAlarm() {
+    if (this.muted) return;
+    this.init();
+    this.playTone(620, 0.16, 'sawtooth', 0.16, 0, 440);
+    this.playTone(620, 0.16, 'sawtooth', 0.16, 0.22, 440);
+  }
+
+  // Rapid QTE repair / exorcise tick
+  playRepairTick(progress = 0.5) {
+    if (this.muted) return;
+    this.init();
+    const f = 380 + progress * 460;
+    this.playTone(f, 0.09, 'triangle', 0.2, 0, f * 1.15);
+  }
+
+  // Satisfying conversion chime when winning a street debate or offering parade
+  playDebateWin(count = 1) {
+    if (this.muted) return;
+    this.init();
+    const notes = [440, 554.37, 659.25, 880];
+    const n = Math.min(notes.length, Math.max(2, count + 1));
+    for (let i = 0; i < n; i++) {
+      this.playTone(notes[i], 0.32, 'triangle', 0.18, i * 0.055);
+    }
+  }
+
+  // Grand cathedral coronation fanfare at match completion
+  playVictoryFanfare() {
+    if (this.muted) return;
+    this.init();
+    const melody = [
+      [261.63, 0.0, 0.35],
+      [329.63, 0.12, 0.35],
+      [392.0, 0.24, 0.45],
+      [523.25, 0.42, 0.9],
+      [659.25, 0.42, 0.9],
+      [783.99, 0.56, 1.1]
+    ];
+    melody.forEach(([f, d, dur]) => {
+      this.playTone(f, dur, 'triangle', 0.18, d);
+      this.playTone(f * 2, dur * 0.7, 'sine', 0.06, d + 0.02);
+    });
+  }
 }
 
 export const soundEngine = new SacredAudioEngine();

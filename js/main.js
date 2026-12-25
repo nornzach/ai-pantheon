@@ -12,6 +12,8 @@ import { createCelestialEnvironmentMap } from './textures.js';
 import { SanctumEventEngine, generateDynamicChant } from './events.js';
 import { getLang, setLang, t, getVendorLocalized, UI_TEXT } from './i18n.js';
 import { soundEngine } from './audio.js';
+import { PlayerAvatarController } from './avatar.js';
+import { CrusadeGameController } from './crusade.js';
 
 const STORAGE_KEY = 'ai_pantheon_world_json_v3_22vendors';
 
@@ -35,6 +37,9 @@ class AIPantheonGame {
     this.particles = null;
     this.pilgrimMgr = null;
     this.eventEngine = null;
+    this.avatar = null;
+    this.crusade = null;
+    this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.cinematicMode = false;
 
     this.raycaster = new THREE.Raycaster();
@@ -65,8 +70,10 @@ class AIPantheonGame {
     this.setupThree();
     this.buildWorldAndPilgrims();
     this.setupUI();
+    this.setupCrusadeSystem();
     this.applyLanguageUI(false);
     this.setupInteraction();
+    this.crusade.bootInitialExperience();
     this.animate();
   }
 
@@ -177,6 +184,43 @@ class AIPantheonGame {
     this.eventEngine = new SanctumEventEngine(this);
     this.eventEngine.enabled = this.data.worldConfig.autoEvents !== false;
     this.buildAltarPlaques();
+  }
+
+  setupCrusadeSystem() {
+    this.avatar = new PlayerAvatarController(this.scene, this.world, this.pilgrimMgr, this.particles, {
+      onPlayerMoved: () => this.crusade?.markTutorialAction(),
+      onH100Buff: () => {
+        if (!this.crusade) return;
+        soundEngine.playCrownUsurp();
+        this.crusade.mana = Math.min(999, this.crusade.mana + 55);
+        const isEn = getLang() === 'en';
+        this.crusade.showGameToast(
+          isEn
+            ? '⚡ H100 Reliquary Overclock! 2x Woodfish Faith & +45% Move Speed for 20s (+55 Faith)!'
+            : '⚡ 触碰中庭黄金 H100 圣物！获得 20 秒双倍木鱼功德 + 移速超频（+55 信仰）！'
+        );
+        this.crusade.updateGameHUD();
+      },
+      onShrineDiscovered: (vendor, visitedCount) => {
+        if (!this.crusade) return;
+        soundEngine.playAltarFocus();
+        this.crusade.mana = Math.min(999, this.crusade.mana + 35);
+        const isEn = getLang() === 'en';
+        const loc = getVendorLocalized(vendor, getLang());
+        this.crusade.showGameToast(
+          isEn
+            ? `🏛️ Visited ${vendor.name} (${loc.shrineTitle}) · +35 Faith! (${visitedCount}/22 shrines)`
+            : `🏛️ 巡游打卡【${vendor.name} · ${loc.shrineTitle}】获得 +35 信仰彩蛋！（已探索 ${visitedCount}/22）`
+        );
+        this.crusade.updateGameHUD();
+      },
+      onAutoOfferReady: (count) => {
+        if (this.crusade && count > 0) {
+          this.crusade.completeParadeOffering();
+        }
+      }
+    });
+    this.crusade = new CrusadeGameController(this, this.avatar);
   }
 
   playBellSound() {
@@ -300,6 +344,9 @@ class AIPantheonGame {
 
     if (refresh3DSteles && this.world) {
       this.world.refreshSteleLanguageTextures();
+    }
+    if (this.crusade) {
+      this.crusade.refreshLanguage();
     }
   }
 
@@ -881,6 +928,22 @@ class AIPantheonGame {
       if (pilgrimHits.length > 0 && pilgrimHits[0].instanceId !== undefined) {
         const pilgrim = this.pilgrimMgr.getPilgrimByInstanceId(pilgrimHits[0].instanceId);
         if (pilgrim) {
+          // In Crusade Mode, clicking an enemy pilgrim debates or marches right toward them!
+          if (this.crusade && this.crusade.mode === 'crusade' && this.avatar?.active && pilgrim.vendorId !== this.crusade.patronVendorId) {
+            const dist = Math.hypot(pilgrim.pos.x - this.avatar.pos.x, pilgrim.pos.z - this.avatar.pos.z);
+            if (dist <= 14.5) {
+              this.avatar.nearbyEnemy = pilgrim;
+              this.crusade.triggerStreetDebate();
+            } else {
+              this.avatar.setMoveDestination(pilgrim.pos);
+              this.crusade.showGameToast(
+                getLang() === 'en'
+                  ? '🚶 Marching to debate that heretic—press [E] on arrival!'
+                  : '🚶 正在奔向该异教信徒，靠近后按 [E] 或再点一次即可辩经收编！'
+              );
+            }
+            return;
+          }
           this.selectedPilgrimId = pilgrim.id;
           this.renderPilgrimCard(pilgrim);
           soundEngine.playAltarFocus();
@@ -891,7 +954,27 @@ class AIPantheonGame {
       const altarHits = this.raycaster.intersectObjects(this.world.clickables, false);
       if (altarHits.length > 0) {
         const vid = altarHits[0].object.userData.vendorId;
-        if (vid) this.focusOnAltar(vid);
+        if (vid) {
+          if (this.crusade && this.crusade.mode === 'crusade' && this.avatar?.active) {
+            const altar = this.world.altars.get(vid);
+            if (altar) {
+              this.avatar.setMoveDestination(altar.position.clone().addScaledVector(altar.inwardDir, 10.5));
+            }
+            return;
+          }
+          this.focusOnAltar(vid);
+          return;
+        }
+      }
+
+      // Click-to-move on cathedral plaza floor during Crusade Game Mode!
+      if (this.crusade && this.crusade.mode === 'crusade' && this.avatar?.active) {
+        const hitPt = new THREE.Vector3();
+        if (this.raycaster.ray.intersectPlane(this.groundPlane, hitPt)) {
+          if (Math.hypot(hitPt.x, hitPt.z) <= 152) {
+            this.crusade.handleWorldGroundClick(hitPt);
+          }
+        }
       }
     });
   }
@@ -1056,9 +1139,18 @@ class AIPantheonGame {
       if (tNorm >= 1) this.camTween = null;
     }
 
+    // Majestic slow orbital sweep behind the Onboarding Ceremony card
+    if (this.crusade && this.crusade.phase === 'onboarding' && !this.camTween) {
+      const a = elapsed * 0.085;
+      this.camera.position.set(Math.sin(a) * 206, 86, Math.cos(a) * 206);
+      this.controls.target.set(0, 12, 0);
+    }
+
     this.controls.update();
 
     if (this.eventEngine) this.eventEngine.update(dt);
+    if (this.avatar) this.avatar.update(dt, elapsed, this.camera, this.controls);
+    if (this.crusade) this.crusade.update(dt);
 
     const followerCounts = this.pilgrimMgr.getFollowerCounts();
     const leaderId = this.getLeaderVendorId(followerCounts);

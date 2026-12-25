@@ -48,6 +48,7 @@
       </div>
 
       <div class="panel top-actions">
+        <button class="hud-btn" id="btn-mode-toggle">🏛️ 切回上帝沙盒</button>
         <button class="hud-btn" id="btn-overview" data-i18n="btnOverview">🏛️ 圣城全景</button>
         <button class="hud-btn" id="btn-cinematic" data-i18n="btnCinematicOff">👁️ 纯净观景</button>
         <button class="hud-btn active" id="btn-auto-race" data-i18n="btnAutoOn">🎲 天启自动: 开</button>
@@ -62,6 +63,80 @@
     <div id="miracle-banner">
       <div class="m-headline">📜</div>
       <div class="m-sub"></div>
+    </div>
+
+    <!-- Crusade Mode Top Scoreboard + Micro-Tutorial + Crisis QTE + Toast -->
+    <div id="crusade-top-stack">
+      <div class="panel" id="crusade-bar">
+        <div class="cb-patron">
+          <span class="cb-dot" id="cb-patron-dot"></span>
+          <span class="cb-name" id="cb-patron-name">DeepSeek</span>
+        </div>
+        <span class="cb-pill" id="cb-rank">#1 / 22</span>
+        <span class="cb-pill" id="cb-followers">🙏 0</span>
+        <span class="cb-pill cb-mana" id="cb-mana">⚡ 65</span>
+        <span class="cb-pill cb-timer" id="cb-timer">⏱ 03:00</span>
+        <button type="button" class="hud-btn" id="btn-finish-report">📜 结算战报</button>
+        <button type="button" class="hud-btn" id="btn-repick-patron">🔄 换教派</button>
+      </div>
+      <div class="panel" id="quest-tracker"></div>
+    </div>
+
+    <div class="panel" id="crisis-alert-card">
+      <div class="cr-head">
+        <span class="cr-title">🌩️ CRISIS</span>
+        <span class="cr-timer">11.0s</span>
+      </div>
+      <div class="cr-sub"></div>
+      <div class="cr-bar-track"><div class="cr-bar-fill"></div></div>
+      <div class="cr-actions">
+        <button type="button" class="cta-btn cta-crisis" id="btn-crisis-tap">🔧 抢修 [R]</button>
+        <button type="button" class="hud-btn" id="btn-crisis-focus">📍 定位圣殿</button>
+      </div>
+    </div>
+
+    <div id="game-toast"></div>
+
+    <!-- Crusade Mode Bottom Action Bar (Replaces Sandbox Docks in Game Mode) -->
+    <div id="crusade-action-dock">
+      <div class="panel crusade-dock-inner">
+        <button type="button" id="btn-woodfish">
+          <span class="wf-icon">🪵</span>
+          <span class="wf-copy">
+            <strong id="wf-label">敲赛博木鱼 [Space]</strong>
+            <small id="wf-combo">+信仰功德</small>
+          </span>
+        </button>
+
+        <div class="crusade-skills">
+          <button type="button" class="skill-btn" data-skill-slot="1">
+            <span class="sk-top"><span>🙏</span><span class="sk-cd">[1]</span></span>
+            <span class="sk-name">布道招徒</span>
+            <span class="sk-cost">⚡45</span>
+          </button>
+          <button type="button" class="skill-btn" data-skill-slot="2">
+            <span class="sk-top"><span>⚡</span><span class="sk-cd">[2]</span></span>
+            <span class="sk-name">发版SOTA</span>
+            <span class="sk-cost">⚡110</span>
+          </button>
+          <button type="button" class="skill-btn" data-skill-slot="3">
+            <span class="sk-top"><span>💸</span><span class="sk-cd">[3]</span></span>
+            <span class="sk-name">价格屠夫</span>
+            <span class="sk-cost">⚡80</span>
+          </button>
+          <button type="button" class="skill-btn" data-skill-slot="4">
+            <span class="sk-top"><span>🛡️</span><span class="sk-cd">[4]</span></span>
+            <span class="sk-name">算力护盾</span>
+            <span class="sk-cost">⚡60</span>
+          </button>
+        </div>
+
+        <div class="crusade-avatar-ops">
+          <button type="button" class="hud-btn av-op-btn" id="btn-av-debate">💬 辩经收徒 [E]</button>
+          <button type="button" class="hud-btn av-op-btn" id="btn-av-offer">⛪ 回到本命殿 [F]</button>
+          <button type="button" class="hud-btn av-op-btn" id="btn-av-follow">🎥 视角跟随: 关</button>
+        </div>
+      </div>
     </div>
 
     <!-- Focused Altar Strip -->
@@ -190,6 +265,68 @@
           </div>
         </div>
       </section>
+    </div>
+  </div>
+
+  <!-- Guided 15s Onboarding Ceremony Modal -->
+  <div id="onboarding-overlay">
+    <div class="onboard-card">
+      <div class="onboard-header">
+        <div>
+          <div class="onboard-eyebrow" id="onboard-eyebrow">WELCOME TO THE 310M SILICON CATHEDRAL</div>
+          <h2 id="onboard-title">宣誓你的硅基信仰 · 争夺 SOTA 王冠</h2>
+        </div>
+        <button type="button" class="hud-btn" id="btn-onboard-lang">🌐 EN</button>
+      </div>
+      <p class="onboard-sub" id="onboard-subtitle"></p>
+
+      <div class="onboard-tabs">
+        <button type="button" class="hud-btn active" id="tab-onboard-pick">🏛️ 直接钦定本命圣殿</button>
+        <button type="button" class="hud-btn" id="tab-onboard-quiz">🔮 3 题测测我的硅基宿命</button>
+      </div>
+
+      <div id="onboard-pick-pane">
+        <div class="patron-grid" id="onboard-patron-grid"></div>
+        <div class="onboard-all-row">
+          <span class="form-label" id="onboard-all-label">或从全部 22 座圣殿中任选：</span>
+          <select id="onboard-vendor-select" class="select-input"></select>
+        </div>
+      </div>
+
+      <div id="onboard-quiz-pane" style="display:none;"></div>
+
+      <div class="onboard-destiny-bar" id="onboard-destiny-badge"></div>
+
+      <div class="onboard-footer">
+        <div class="onboard-nick-wrap">
+          <span class="form-label" id="onboard-nick-label">教宗尊号</span>
+          <input type="text" id="onboard-nickname" class="text-input" maxlength="20" placeholder="如：深夜炼丹教宗（可选）" />
+        </div>
+        <button type="button" class="cta-btn cta-miracle" id="btn-start-crusade">⛪ 宣誓就职 · 步入圣城</button>
+      </div>
+
+      <div class="onboard-skip-row">
+        <button type="button" class="link-btn" id="btn-skip-sandbox">跳过引导，直接进入自由上帝沙盒 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shareable Crusade Report Card Modal -->
+  <div id="report-modal-backdrop">
+    <div id="report-modal">
+      <div class="section-header" style="margin-bottom:4px;">
+        <h2 id="report-modal-title">🏆 硅基朝圣护教战报卡</h2>
+        <button type="button" class="hud-btn" id="btn-close-report">✕ 关闭</button>
+      </div>
+      <div class="report-img-wrap">
+        <img id="report-preview-img" alt="Crusade Certificate" />
+      </div>
+      <div class="report-actions">
+        <button type="button" class="cta-btn cta-miracle" id="btn-report-download">💾 保存高清 PNG 战报</button>
+        <button type="button" class="hud-btn active" id="btn-report-copy">📋 复制装杯战绩文案</button>
+        <button type="button" class="hud-btn" id="btn-report-replay">🔄 重选教派再来一局</button>
+        <button type="button" class="hud-btn" id="btn-report-endless">♾️ 继续无尽自由游玩</button>
+      </div>
     </div>
   </div>
 
