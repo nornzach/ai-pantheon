@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 
 // ============================================================================
-// HERO 3D PLAYER AVATAR · FOLLOWER PARADE · SHRINE DISCOVERY · 3D CRISIS BEACON
-// Lets the visitor physically enter the 310m Silicon Cathedral as a gilded
-// High Priest, walk via WASD or click-to-move, claim H100 Overclock buffs,
-// debate rival pilgrims into a following parade, and offer them at their Patron Shrine.
+// FIRST-PERSON & THIRD-PERSON ACTION AVATAR CONTROLLER (v5.0)
+// - True First-Person Camera (Pointer Lock + Mouse Look + WASD + Shift Sprint + Space Jump)
+// - Seamless 'V' toggle between First-Person Action View & Third-Person Panoramic View
+// - 3D First-Person Handheld Pontiff Scepter & Cyber Woodfish Viewmodel
+// - Real-Time Oracle Energy Bolts [LMB / F] that physically hit & convert enemy pilgrims
+//   and repair shrine crises in 3D space!
+// - Real-Time Crosshair Context Targeting for Mascots (Whale-Chan, Claude-Chan, Buff Liang),
+//   Shrines, Enemy Pilgrims, and Central B200 GPU Core!
 // ============================================================================
 
 const BRIDGE_ANGLES = Array.from({ length: 8 }, (_, i) => -Math.PI / 2 + (i * Math.PI * 2) / 8);
@@ -14,57 +18,13 @@ function nearestBridgeAngle(x, z) {
   let best = BRIDGE_ANGLES[0];
   let bestDiff = Infinity;
   for (let i = 0; i < BRIDGE_ANGLES.length; i++) {
-    let diff = Math.abs(Math.atan2(Math.sin(a - BRIDGE_ANGLES[i]), Math.cos(a - BRIDGE_ANGLES[i])));
+    const diff = Math.abs(Math.atan2(Math.sin(a - BRIDGE_ANGLES[i]), Math.cos(a - BRIDGE_ANGLES[i])));
     if (diff < bestDiff) {
       bestDiff = diff;
       best = BRIDGE_ANGLES[i];
     }
   }
   return best;
-}
-
-// Keep avatar dry when moving across the 78m Mirror Lake (R in [14.6, 39.0]):
-// allow crossing only along the 8 arched marble bridges!
-function clampOutOfLake(pos, prevPos) {
-  const r = Math.hypot(pos.x, pos.z);
-  if (r <= 14.5 || r >= 39.2) {
-    // Clamp to outer citadel rim
-    if (r > 147) {
-      const k = 147 / r;
-      pos.x *= k;
-      pos.z *= k;
-    }
-    return;
-  }
-  // Inside lake annulus: check distance to nearest bridge centerline
-  const ba = nearestBridgeAngle(pos.x, pos.z);
-  const bx = Math.cos(ba);
-  const bz = Math.sin(ba);
-  const along = pos.x * bx + pos.z * bz;
-  const perp = -pos.x * bz + pos.z * bx;
-  const halfBridgeWidth = 3.0;
-  if (Math.abs(perp) <= halfBridgeWidth && along > 0) {
-    // On a bridge! Compute gentle bridge arch elevation
-    const t = Math.max(0, Math.min(1, (r - 14.5) / (39.2 - 14.5)));
-    pos.y = 0.25 + Math.sin(t * Math.PI) * 1.45;
-    return;
-  }
-  // Gently slide onto the bridge or shore instead of splashing into water
-  const prevR = Math.hypot(prevPos.x, prevPos.z);
-  if (prevR <= 14.8 && Math.abs(perp) > halfBridgeWidth) {
-    const k = 14.45 / Math.max(0.01, r);
-    pos.x *= k;
-    pos.z *= k;
-  } else if (prevR >= 38.9 && Math.abs(perp) > halfBridgeWidth) {
-    const k = 39.3 / Math.max(0.01, r);
-    pos.x *= k;
-    pos.z *= k;
-  } else {
-    // Clamp laterally to bridge deck edges
-    const clampedPerp = Math.sign(perp) * halfBridgeWidth;
-    pos.x = bx * along - bz * clampedPerp;
-    pos.z = bz * along + bx * clampedPerp;
-  }
 }
 
 function getGroundY(x, z) {
@@ -79,9 +39,46 @@ function getGroundY(x, z) {
   return 0.04;
 }
 
+function clampOutOfLake(pos, prevPos) {
+  const r = Math.hypot(pos.x, pos.z);
+  if (r <= 14.5 || r >= 39.2) {
+    if (r > 147) {
+      const k = 147 / r;
+      pos.x *= k;
+      pos.z *= k;
+    }
+    return;
+  }
+  const ba = nearestBridgeAngle(pos.x, pos.z);
+  const bx = Math.cos(ba);
+  const bz = Math.sin(ba);
+  const along = pos.x * bx + pos.z * bz;
+  const perp = -pos.x * bz + pos.z * bx;
+  const halfBridgeWidth = 3.2;
+  if (Math.abs(perp) <= halfBridgeWidth && along > 0) return;
+
+  const prevR = Math.hypot(prevPos.x, prevPos.z);
+  if (prevR <= 14.8 && Math.abs(perp) > halfBridgeWidth) {
+    const k = 14.45 / Math.max(0.01, r);
+    pos.x *= k;
+    pos.z *= k;
+  } else if (prevR >= 38.9 && Math.abs(perp) > halfBridgeWidth) {
+    const k = 39.3 / Math.max(0.01, r);
+    pos.x *= k;
+    pos.z *= k;
+  } else {
+    const clampedPerp = Math.sign(perp) * halfBridgeWidth;
+    pos.x = bx * along - bz * clampedPerp;
+    pos.z = bz * along + bx * clampedPerp;
+  }
+}
+
 export class PlayerAvatarController {
-  constructor(scene, world, pilgrimMgr, particles, callbacks = {}) {
+  constructor(scene, camera, renderer, controls, world, pilgrimMgr, particles, callbacks = {}) {
     this.scene = scene;
+    this.camera = camera;
+    this.renderer = renderer;
+    this.controls = controls;
     this.world = world;
     this.pilgrimMgr = pilgrimMgr;
     this.particles = particles;
@@ -91,53 +88,123 @@ export class PlayerAvatarController {
     this.vendorId = null;
     this.nickname = 'Silicon Pontiff';
 
-    this.pos = new THREE.Vector3(0, 0.04, 48);
-    this.yaw = Math.PI;
-    this.waypoints = [];
-    this.keys = { w: false, a: false, s: false, d: false };
-    this.followCamera = false;
+    // Camera mode: 'firstPerson' (TRUE FPS WASD + Mouse Look!) | 'thirdPerson' (Orbit / Follow)
+    this.cameraMode = 'firstPerson';
+    this.pointerLocked = false;
+    this.mouseSensitivity = 0.0022;
+    this._dragLooking = false;
+    this._lastDragX = 0;
+    this._lastDragY = 0;
 
-    this.baseSpeed = 19.5;
+    // Position & Physics (WASD + Jump + Gravity)
+    this.pos = new THREE.Vector3(0, 0.04, 48);
+    this.vy = 0;
+    this.grounded = true;
+    this.yaw = Math.PI;
+    this.pitch = 0.04;
+    this.walkBobPhase = 0;
+
+    this.waypoints = [];
+    this.keys = { w: false, a: false, s: false, d: false, shift: false, turnL: false, turnR: false };
+    this.baseSpeed = 20.0;
     this.overclockTimer = 0;
+    this.overclockMultiplier = 2.0;
     this.h100Cooldown = 0;
     this.bowTimer = 0;
-    this.woodfishPulse = 0;
+    this.swingTimer = 0;
     this.animTime = 0;
 
-    // Parade: converted pilgrims following behind the player in a joyful snake line!
+    // Parade snake followers
     this.paradePilgrims = [];
-    this.trailHistory = []; // Array of {x, y, z} breadcrumb samples
+    this.trailHistory = [];
 
-    // Shrine discovery set
+    // Real-time 3D Oracle Energy Bolts
+    this.bolts = [];
+    this.boltGeo = new THREE.SphereGeometry(0.32, 10, 8);
+
+    // Discovery & Context Targeting
     this.visitedShrines = new Set();
+    this.mascotCooldowns = new Map();
     this.nearbyEnemy = null;
+    this.nearbyMascot = null;
     this.nearPatronShrine = false;
     this.nearH100 = false;
+    this.aimContext = null;
 
-    // 3D Meshes
+    // Build 3rd-person avatar mesh
     this.group = new THREE.Group();
     this.group.visible = false;
     this.buildAvatarMesh();
     this.scene.add(this.group);
 
-    // Ground click target ripple marker
+    // Build 1st-person handheld Pontiff Scepter + Cyber Woodfish Viewmodel attached to camera!
+    if (!this.camera.parent) this.scene.add(this.camera);
+    this.fpWeaponGroup = this.buildFirstPersonViewmodel();
+    this.fpWeaponGroup.visible = false;
+    this.camera.add(this.fpWeaponGroup);
+
+    // Click-to-move target marker (used in 3rd-person mode)
     this.targetRing = this.buildTargetMarker();
     this.targetRing.visible = false;
     this.scene.add(this.targetRing);
 
-    // 3D Crisis Beacon (pulsing crimson/violet ring + spire over threatened Patron Shrine)
+    // Crisis beacon & Shield dome
     this.crisisBeacon = this.buildCrisisBeacon();
     this.crisisBeacon.visible = false;
     this.scene.add(this.crisisBeacon);
 
-    // Shield dome over Patron Shrine when Skill 4 is active
     this.shieldDome = this.buildShieldDome();
     this.shieldDome.visible = false;
     this.scene.add(this.shieldDome);
 
-    // Floating HTML badge above avatar
     this.badgeEl = null;
-    this._bindKeyboard();
+    this._fpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+    this._tmpFwd = new THREE.Vector3();
+    this._tmpRight = new THREE.Vector3();
+    this._tmpRayOrigin = new THREE.Vector3();
+    this._tmpRayDir = new THREE.Vector3();
+
+    this._bindInput();
+  }
+
+  buildFirstPersonViewmodel() {
+    const grp = new THREE.Group();
+    grp.position.set(0.56, -0.42, -1.02);
+    grp.scale.setScalar(1.22);
+
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: '#f5cc6c',
+      emissive: '#92400e',
+      emissiveIntensity: 0.35,
+      roughness: 0.22,
+      metalness: 0.9
+    });
+    this.fpGemMat = new THREE.MeshStandardMaterial({
+      color: '#fde047',
+      emissive: '#fbbf24',
+      emissiveIntensity: 1.4,
+      roughness: 0.15,
+      metalness: 0.5
+    });
+
+    const scepter = new THREE.Group();
+    scepter.rotation.set(-0.35, -0.18, 0.12);
+
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.72, 12), goldMat);
+    shaft.position.y = -0.15;
+    scepter.add(shaft);
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.015, 8, 24), goldMat);
+    ring.position.y = 0.26;
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), this.fpGemMat);
+    gem.position.y = 0.26;
+    scepter.add(ring, gem);
+
+    grp.add(scepter);
+    grp.userData.scepter = scepter;
+    grp.userData.gem = gem;
+    grp.userData.ring = ring;
+    return grp;
   }
 
   buildAvatarMesh() {
@@ -148,7 +215,6 @@ export class PlayerAvatarController {
       roughness: 0.25,
       metalness: 0.88
     });
-
     this.robeMat = new THREE.MeshStandardMaterial({
       color: '#e07a5f',
       emissive: '#e07a5f',
@@ -156,7 +222,6 @@ export class PlayerAvatarController {
       roughness: 0.55,
       metalness: 0.15
     });
-
     this.accentMat = new THREE.MeshStandardMaterial({
       color: '#fef08a',
       emissive: '#fbbf24',
@@ -168,7 +233,6 @@ export class PlayerAvatarController {
     this.bodyPivot = new THREE.Group();
     this.group.add(this.bodyPivot);
 
-    // Sculpted flowing pontiff robe (1.55x larger than regular pilgrims so you stand out cleanly!)
     const robePts = [
       new THREE.Vector2(0.03, 1.34),
       new THREE.Vector2(0.24, 1.28),
@@ -179,41 +243,25 @@ export class PlayerAvatarController {
       new THREE.Vector2(0.35, 0.02),
       new THREE.Vector2(0.0, 0.02)
     ];
-    const robe = new THREE.Mesh(new THREE.LatheGeometry(robePts, 22), this.robeMat);
+    const robe = new THREE.Mesh(new THREE.LatheGeometry(robePts, 20), this.robeMat);
     robe.castShadow = true;
     this.bodyPivot.add(robe);
 
-    // Imperial gilded shoulder mantle
-    const mantlePts = [
-      new THREE.Vector2(0.18, 0.36),
-      new THREE.Vector2(0.34, 0.25),
-      new THREE.Vector2(0.46, 0.08),
-      new THREE.Vector2(0.48, 0.0)
-    ];
-    const mantle = new THREE.Mesh(new THREE.LatheGeometry(mantlePts, 22), goldMat);
-    mantle.position.y = 0.92;
+    const mantle = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.36, 20), goldMat);
+    mantle.position.y = 1.08;
     this.bodyPivot.add(mantle);
 
-    // Ornate glowing front stole
     const stole = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.04), this.accentMat);
     stole.position.set(0, 0.48, 0.34);
     stole.rotation.x = -0.18;
     this.bodyPivot.add(stole);
 
-    // Hood + shadowy face + bright golden eyes
     this.headGroup = new THREE.Group();
     this.headGroup.position.y = 1.38;
     this.bodyPivot.add(this.headGroup);
 
-    const hoodPts = [
-      new THREE.Vector2(0.02, 0.56),
-      new THREE.Vector2(0.16, 0.44),
-      new THREE.Vector2(0.28, 0.22),
-      new THREE.Vector2(0.33, 0.02),
-      new THREE.Vector2(0.27, -0.08)
-    ];
-    const hood = new THREE.Mesh(new THREE.LatheGeometry(hoodPts, 18), this.robeMat);
-    hood.rotation.x = -0.16;
+    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.62, 18), this.robeMat);
+    hood.position.y = 0.22;
     this.headGroup.add(hood);
 
     const face = new THREE.Mesh(
@@ -230,24 +278,16 @@ export class PlayerAvatarController {
     eyeR.position.set(0.085, 0.05, 0.23);
     this.headGroup.add(eyeL, eyeR);
 
-    // Floating Imperial Pontiff Halo (twin counter-rotating rings above head!)
-    this.haloOuter = new THREE.Mesh(
-      new THREE.TorusGeometry(0.56, 0.036, 10, 36),
-      this.accentMat
-    );
+    this.haloOuter = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.036, 10, 32), this.accentMat);
     this.haloOuter.rotation.x = Math.PI / 2;
     this.haloOuter.position.y = 0.72;
     this.headGroup.add(this.haloOuter);
 
-    this.haloInner = new THREE.Mesh(
-      new THREE.TorusGeometry(0.38, 0.024, 8, 28),
-      goldMat
-    );
+    this.haloInner = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.024, 8, 24), goldMat);
     this.haloInner.rotation.x = Math.PI / 2.6;
     this.haloInner.position.y = 0.72;
     this.headGroup.add(this.haloInner);
 
-    // Pontiff Staff with glowing floating GPU crystal orb
     this.staffGroup = new THREE.Group();
     this.staffGroup.position.set(0.46, 0.85, 0.22);
     this.bodyPivot.add(this.staffGroup);
@@ -256,16 +296,12 @@ export class PlayerAvatarController {
     shaft.position.y = 0.12;
     this.staffGroup.add(shaft);
 
-    this.staffGem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.16, 0),
-      this.accentMat
-    );
+    this.staffGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), this.accentMat);
     this.staffGem.position.y = 1.24;
     this.staffGroup.add(this.staffGem);
 
-    // Ground Golden Aura Ring beneath player so you NEVER lose sight of yourself in 1,000 pilgrims!
     this.groundRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.82, 1.08, 40),
+      new THREE.RingGeometry(0.82, 1.08, 36),
       new THREE.MeshBasicMaterial({
         color: '#fde68a',
         transparent: true,
@@ -278,21 +314,6 @@ export class PlayerAvatarController {
     this.groundRing.rotation.x = -Math.PI / 2;
     this.groundRing.position.y = 0.08;
     this.group.add(this.groundRing);
-
-    // Tall subtle vertical light-thread above avatar (easy to spot from panoramic camera!)
-    this.beaconBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.48, 16, 14, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: '#fde68a',
-        transparent: true,
-        opacity: 0.16,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      })
-    );
-    this.beaconBeam.position.y = 8.4;
-    this.group.add(this.beaconBeam);
   }
 
   buildTargetMarker() {
@@ -317,7 +338,7 @@ export class PlayerAvatarController {
   buildCrisisBeacon() {
     const grp = new THREE.Group();
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.4, 3.6, 54, 20, 1, true),
+      new THREE.CylinderGeometry(1.4, 3.6, 54, 18, 1, true),
       new THREE.MeshBasicMaterial({
         color: '#ef4444',
         transparent: true,
@@ -329,7 +350,7 @@ export class PlayerAvatarController {
     );
     beam.position.y = 27;
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(5.8, 7.2, 48),
+      new THREE.RingGeometry(5.8, 7.2, 42),
       new THREE.MeshBasicMaterial({
         color: '#f87171',
         transparent: true,
@@ -349,19 +370,18 @@ export class PlayerAvatarController {
 
   buildShieldDome() {
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(11.5, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.SphereGeometry(11.5, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
       new THREE.MeshBasicMaterial({
         color: '#38bdf8',
         transparent: true,
         opacity: 0.16,
-        wireframe: false,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false
       })
     );
     const wire = new THREE.Mesh(
-      new THREE.SphereGeometry(11.6, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.SphereGeometry(11.6, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
       new THREE.MeshBasicMaterial({
         color: '#7dd3fc',
         transparent: true,
@@ -375,44 +395,149 @@ export class PlayerAvatarController {
     return dome;
   }
 
-  _bindKeyboard() {
-    const mapKey = (k) => {
-      const l = k.toLowerCase();
-      if (l === 'w' || l === 'arrowup') return 'w';
-      if (l === 's' || l === 'arrowdown') return 's';
-      if (l === 'a' || l === 'arrowleft') return 'a';
-      if (l === 'd' || l === 'arrowright') return 'd';
-      return null;
-    };
+  _bindInput() {
+    const dom = this.renderer.domElement;
+
     window.addEventListener('keydown', (e) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-      const k = mapKey(e.key);
-      if (k && this.active) {
-        this.keys[k] = true;
-        this.waypoints = [];
-        this.targetRing.visible = false;
+      if (!this.active) return;
+
+      const l = e.key.toLowerCase();
+      if (l === 'w' || l === 'arrowup') { this.keys.w = true; this.waypoints = []; }
+      else if (l === 's' || l === 'arrowdown') { this.keys.s = true; this.waypoints = []; }
+      else if (l === 'a') { this.keys.a = true; this.waypoints = []; }
+      else if (l === 'd') { this.keys.d = true; this.waypoints = []; }
+      else if (l === 'arrowleft' || l === 'q') { this.keys.turnL = true; }
+      else if (l === 'arrowright') { this.keys.turnR = true; }
+      else if (e.key === 'Shift') { this.keys.shift = true; }
+      else if (e.code === 'Space' && this.cameraMode === 'firstPerson') {
+        e.preventDefault();
+        if (this.grounded) {
+          this.vy = 11.4;
+          this.grounded = false;
+        }
+      } else if (l === 'v') {
+        this.toggleCameraMode();
       }
     });
+
     window.addEventListener('keyup', (e) => {
-      const k = mapKey(e.key);
-      if (k) this.keys[k] = false;
+      const l = e.key.toLowerCase();
+      if (l === 'w' || l === 'arrowup') this.keys.w = false;
+      else if (l === 's' || l === 'arrowdown') this.keys.s = false;
+      else if (l === 'a') this.keys.a = false;
+      else if (l === 'd') this.keys.d = false;
+      else if (l === 'arrowleft' || l === 'q') this.keys.turnL = false;
+      else if (l === 'arrowright') this.keys.turnR = false;
+      else if (e.key === 'Shift') this.keys.shift = false;
     });
+
     window.addEventListener('blur', () => {
-      this.keys.w = this.keys.a = this.keys.s = this.keys.d = false;
+      Object.keys(this.keys).forEach((k) => { this.keys[k] = false; });
+      this._dragLooking = false;
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      this.pointerLocked = document.pointerLockElement === dom;
+      document.body.classList.toggle('fp-locked', this.pointerLocked);
+      if (this.callbacks.onPointerLockChange) {
+        this.callbacks.onPointerLockChange(this.pointerLocked);
+      }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!this.active || this.cameraMode !== 'firstPerson') return;
+      if (this.pointerLocked) {
+        this.yaw -= e.movementX * this.mouseSensitivity;
+        this.pitch = Math.max(-1.22, Math.min(1.38, this.pitch - e.movementY * this.mouseSensitivity));
+      } else if (this._dragLooking) {
+        const dx = e.clientX - this._lastDragX;
+        const dy = e.clientY - this._lastDragY;
+        this._lastDragX = e.clientX;
+        this._lastDragY = e.clientY;
+        this.yaw -= dx * 0.0045;
+        this.pitch = Math.max(-1.22, Math.min(1.38, this.pitch - dy * 0.0045));
+      }
+    });
+
+    dom.addEventListener('mousedown', (e) => {
+      if (!this.active || this.cameraMode !== 'firstPerson') return;
+      if (e.button === 0) {
+        if (this.pointerLocked) {
+          if (this.callbacks.onPrimaryStrike) this.callbacks.onPrimaryStrike();
+        } else {
+          this._dragLooking = true;
+          this._lastDragX = e.clientX;
+          this._lastDragY = e.clientY;
+        }
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      this._dragLooking = false;
     });
   }
 
-  spawnForPatron(vendor, nickname) {
+  requestFirstPersonLock() {
+    if (!this.active || this.cameraMode !== 'firstPerson') return;
+    try {
+      const dom = this.renderer.domElement;
+      if (document.pointerLockElement !== dom && dom.requestPointerLock) {
+        dom.requestPointerLock();
+      }
+    } catch (e) {}
+  }
+
+  exitPointerLock() {
+    try {
+      if (document.pointerLockElement && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+    } catch (e) {}
+  }
+
+  setCameraMode(mode) {
+    this.cameraMode = mode === 'thirdPerson' ? 'thirdPerson' : 'firstPerson';
+    const isFP = this.cameraMode === 'firstPerson' && this.active;
+
+    if (this.controls) this.controls.enabled = !isFP;
+    this.group.visible = this.active && !isFP;
+    this.fpWeaponGroup.visible = isFP;
+    if (this.badgeEl) this.badgeEl.style.display = this.active && !isFP ? 'inline-flex' : 'none';
+    document.body.classList.toggle('fp-mode', isFP);
+
+    if (!isFP) {
+      this.exitPointerLock();
+      if (this.active && this.controls) {
+        const backX = Math.sin(this.yaw) * 18;
+        const backZ = Math.cos(this.yaw) * 18;
+        this.camera.position.set(this.pos.x + backX, this.pos.y + 11, this.pos.z + backZ);
+        this.controls.target.set(this.pos.x, this.pos.y + 2.4, this.pos.z);
+        this.controls.update();
+      }
+    } else {
+      this.targetRing.visible = false;
+      this.waypoints = [];
+    }
+
+    if (this.callbacks.onCameraModeChange) {
+      this.callbacks.onCameraModeChange(this.cameraMode);
+    }
+  }
+
+  toggleCameraMode() {
+    this.setCameraMode(this.cameraMode === 'firstPerson' ? 'thirdPerson' : 'firstPerson');
+  }
+
+  spawnForPatron(vendor, nickname, savedPos = null, preferredMode = 'firstPerson') {
     this.vendorId = vendor.id;
     this.nickname = nickname || 'Silicon Pontiff';
     this.active = true;
-    this.visitedShrines.clear();
-    this.visitedShrines.add(vendor.id);
     this.releaseParade();
     this.trailHistory = [];
-    this.overclockTimer = 0;
+    this.vy = 0;
+    this.grounded = true;
 
-    // Tint avatar robe & glow to Patron colors
     const primary = new THREE.Color(vendor.color);
     const secondary = new THREE.Color(vendor.secondaryColor || '#fde68a');
     this.robeMat.color.copy(primary);
@@ -420,37 +545,45 @@ export class PlayerAvatarController {
     this.accentMat.color.copy(secondary);
     this.accentMat.emissive.copy(secondary);
     this.groundRing.material.color.copy(secondary);
-    this.beaconBeam.material.color.copy(secondary);
+    this.fpGemMat.color.copy(secondary);
+    this.fpGemMat.emissive.copy(secondary);
 
-    // Spawn on the outer plaza facing the Patron Shrine, then march right up to its steps!
     const altar = this.world.altars.get(vendor.id);
-    if (altar) {
-      const startPos = altar.position.clone().addScaledVector(altar.inwardDir, 18);
+    if (savedPos && Number.isFinite(savedPos.x) && Number.isFinite(savedPos.z)) {
+      this.pos.set(savedPos.x, getGroundY(savedPos.x, savedPos.z), savedPos.z);
+      this.yaw = Number.isFinite(savedPos.yaw) ? savedPos.yaw : 0;
+      this.pitch = 0.08;
+    } else if (altar) {
+      const startPos = altar.position.clone().addScaledVector(altar.inwardDir, 18.5);
       startPos.y = getGroundY(startPos.x, startPos.z);
       this.pos.copy(startPos);
-      const shrineFront = altar.position.clone().addScaledVector(altar.inwardDir, 10.5);
-      shrineFront.y = getGroundY(shrineFront.x, shrineFront.z);
-      this.yaw = Math.atan2(altar.position.x - startPos.x, altar.position.z - startPos.z);
-      this.waypoints = [shrineFront];
-      this.bowTimer = 1.6;
+      const dx = altar.position.x - startPos.x;
+      const dz = altar.position.z - startPos.z;
+      this.yaw = Math.atan2(-dx, -dz);
+      this.pitch = 0.1;
     } else {
       this.pos.set(0, 0.04, 48);
+      this.yaw = 0;
+      this.pitch = 0.08;
     }
 
+    if (!this.visitedShrines.has(vendor.id)) this.visitedShrines.add(vendor.id);
     this.group.position.copy(this.pos);
-    this.group.rotation.y = this.yaw;
-    this.group.visible = true;
-
     this.ensureBadge();
     this.updateBadgeLabel();
+    this.setCameraMode(preferredMode || 'firstPerson');
   }
 
   despawn() {
     this.active = false;
+    this.exitPointerLock();
+    if (this.controls) this.controls.enabled = true;
     this.group.visible = false;
+    this.fpWeaponGroup.visible = false;
     this.targetRing.visible = false;
     this.crisisBeacon.visible = false;
     this.shieldDome.visible = false;
+    document.body.classList.remove('fp-mode', 'fp-locked');
     this.releaseParade();
     if (this.badgeEl) this.badgeEl.style.display = 'none';
   }
@@ -478,7 +611,6 @@ export class PlayerAvatarController {
     }
   }
 
-  // Click-to-move with smart bridge routing when crossing the 78m Mirror Lake!
   setMoveDestination(dest) {
     if (!this.active) return;
     const target = dest.clone();
@@ -488,7 +620,6 @@ export class PlayerAvatarController {
       target.x *= k;
       target.z *= k;
     }
-    // If clicked directly into water, snap onto nearest dry shore
     if (rDest > 14.5 && rDest < 39.2) {
       const snapR = rDest < 26.8 ? 13.6 : 40.5;
       const k = snapR / rDest;
@@ -496,93 +627,100 @@ export class PlayerAvatarController {
       target.z *= k;
     }
     target.y = getGroundY(target.x, target.z);
-
-    const rNow = Math.hypot(this.pos.x, this.pos.z);
-    const rFinal = Math.hypot(target.x, target.z);
-    const wps = [];
-
-    // Crossing from outer plaza -> central island via nearest bridge
-    if (rNow >= 38.5 && rFinal <= 14.6) {
-      const ba = nearestBridgeAngle(this.pos.x, this.pos.z);
-      wps.push(new THREE.Vector3(Math.cos(ba) * 40.0, 0.04, Math.sin(ba) * 40.0));
-      wps.push(new THREE.Vector3(Math.cos(ba) * 13.8, 0.48, Math.sin(ba) * 13.8));
-    } else if (rNow <= 14.8 && rFinal >= 38.5) {
-      const ba = nearestBridgeAngle(target.x, target.z);
-      wps.push(new THREE.Vector3(Math.cos(ba) * 14.0, 0.48, Math.sin(ba) * 14.0));
-      wps.push(new THREE.Vector3(Math.cos(ba) * 40.0, 0.04, Math.sin(ba) * 40.0));
+    this.waypoints = [target];
+    if (this.cameraMode === 'thirdPerson') {
+      this.targetRing.position.set(target.x, target.y + 0.08, target.z);
+      this.targetRing.visible = true;
     }
-    wps.push(target);
-
-    this.waypoints = wps;
-    this.targetRing.position.set(target.x, target.y + 0.08, target.z);
-    this.targetRing.visible = true;
   }
 
   walkHomeToPatron() {
     if (!this.active || !this.vendorId) return;
     const altar = this.world.altars.get(this.vendorId);
     if (!altar) return;
-    const front = altar.position.clone().addScaledVector(altar.inwardDir, 10.5);
-    this.setMoveDestination(front);
-  }
-
-  pulseWoodfish() {
-    this.woodfishPulse = 0.28;
-    if (this.active && this.particles) {
-      const altar = this.world.altars.get(this.vendorId);
-      const colHex = `#${this.accentMat.color.getHexString()}`;
-      this.particles.emitMeritSpark(this.pos);
-      if (altar) {
-        this.particles.emitFaithStream(
-          this.pos.clone().add(new THREE.Vector3(0, 1.5, 0)),
-          altar.steleWorldPos,
-          colHex
-        );
-      }
+    const front = altar.position.clone().addScaledVector(altar.inwardDir, 13.5);
+    if (this.cameraMode === 'firstPerson') {
+      this.pos.set(front.x, getGroundY(front.x, front.z), front.z);
+      const dx = altar.position.x - front.x;
+      const dz = altar.position.z - front.z;
+      this.yaw = Math.atan2(-dx, -dz);
+      this.pitch = 0.08;
+    } else {
+      this.setMoveDestination(front);
     }
   }
 
-  // Convert the nearest rival pilgrim into a parade follower marching behind the player!
-  debateNearestEnemy() {
-    if (!this.active || !this.nearbyEnemy) return null;
-    const p = this.nearbyEnemy;
+  fireOracleBolt(activeCrisisVendorId = null) {
+    this.swingTimer = 0.24;
+    if (!this.active) return;
+
+    const colHex = `#${this.accentMat.color.getHexString()}`;
+    if (this.particles) this.particles.emitMeritSpark(this.pos);
+
+    const origin = new THREE.Vector3();
+    const dir = new THREE.Vector3();
+    if (this.cameraMode === 'firstPerson') {
+      this.camera.getWorldDirection(dir);
+      origin.copy(this.camera.position).addScaledVector(dir, 1.4);
+      origin.y -= 0.18;
+    } else {
+      dir.set(-Math.sin(this.yaw), 0.02, -Math.cos(this.yaw)).normalize();
+      origin.copy(this.pos).add(new THREE.Vector3(0, 1.5, 0)).addScaledVector(dir, 1.0);
+    }
+
+    const mesh = new THREE.Mesh(
+      this.boltGeo,
+      new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.95 })
+    );
+    mesh.position.copy(origin);
+    this.scene.add(mesh);
+
+    this.bolts.push({
+      mesh,
+      vel: dir.multiplyScalar(92),
+      life: 0.95,
+      colorHex: colHex,
+      crisisVendorId: activeCrisisVendorId
+    });
+  }
+
+  convertPilgrimIntoParade(p) {
+    if (!p || p.vendorId === this.vendorId) return null;
     const oldVendorId = p.vendorId;
     this.pilgrimMgr.forceConvertSinglePilgrim(p, this.vendorId);
-
-    // Attach to parade if under cap (up to 16 lively snake followers!)
-    if (this.paradePilgrims.length < 16 && !this.paradePilgrims.includes(p)) {
+    if (this.paradePilgrims.length < 18 && !this.paradePilgrims.includes(p)) {
       p.state = 'PARADE_FOLLOW';
       p.stateTimer = 999;
       this.paradePilgrims.push(p);
       this.updateBadgeLabel();
     }
-
     if (this.particles) {
       this.particles.emitConversionBurst(p.pos, `#${this.accentMat.color.getHexString()}`);
     }
-    this.nearbyEnemy = null;
     return { pilgrim: p, fromVendorId: oldVendorId, paradeSize: this.paradePilgrims.length };
   }
 
-  // Offer all parade followers at Patron Shrine for massive faith & permanent altar worship!
+  debateNearestEnemy() {
+    if (!this.active || !this.nearbyEnemy) return null;
+    const res = this.convertPilgrimIntoParade(this.nearbyEnemy);
+    this.nearbyEnemy = null;
+    return res;
+  }
+
   offerParadeAtPatron() {
     const count = this.paradePilgrims.length;
     if (count === 0) return 0;
     const altar = this.world.altars.get(this.vendorId);
+    const colHex = `#${this.accentMat.color.getHexString()}`;
     this.paradePilgrims.forEach((p) => {
       p.state = 'WALKING';
       p.stateTimer = 0;
       if (altar && this.particles) {
-        this.particles.emitFaithStream(
-          p.pos.clone().add(new THREE.Vector3(0, 0.9, 0)),
-          altar.steleWorldPos,
-          `#${this.accentMat.color.getHexString()}`
-        );
+        this.particles.emitFaithStream(p.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), altar.steleWorldPos, colHex);
       }
     });
     this.paradePilgrims = [];
     this.pilgrimMgr.reassignAllSlots();
-    this.bowTimer = 1.4;
     this.updateBadgeLabel();
     return count;
   }
@@ -625,8 +763,49 @@ export class PlayerAvatarController {
     this.shieldDome.visible = true;
   }
 
-  update(dt, elapsed, camera, controls) {
-    // Animate crisis beacon & shield dome even if avatar idle
+  updateBolts(dt) {
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i];
+      b.life -= dt;
+      b.mesh.position.addScaledVector(b.vel, dt);
+
+      let hit = false;
+
+      if (b.crisisVendorId) {
+        const cAltar = this.world.altars.get(b.crisisVendorId);
+        if (cAltar && b.mesh.position.distanceTo(cAltar.steleWorldPos) < 9.5) {
+          hit = true;
+          if (this.particles) this.particles.emitConversionBurst(b.mesh.position, '#4ade80');
+          if (this.callbacks.onBoltHitCrisis) this.callbacks.onBoltHitCrisis();
+        }
+      }
+
+      if (!hit) {
+        const list = this.pilgrimMgr.pilgrims;
+        for (let j = 0; j < list.length; j++) {
+          const p = list[j];
+          if (!p.visible || p.vendorId === this.vendorId) continue;
+          const dx = p.pos.x - b.mesh.position.x;
+          const dz = p.pos.z - b.mesh.position.z;
+          const dy = p.pos.y + 0.75 - b.mesh.position.y;
+          if (dx * dx + dz * dz + dy * dy < 3.4) {
+            hit = true;
+            const res = this.convertPilgrimIntoParade(p);
+            if (res && this.callbacks.onBoltConvert) this.callbacks.onBoltConvert(res);
+            break;
+          }
+        }
+      }
+
+      if (hit || b.life <= 0 || b.mesh.position.y < -2) {
+        this.scene.remove(b.mesh);
+        b.mesh.material.dispose();
+        this.bolts.splice(i, 1);
+      }
+    }
+  }
+
+  update(dt, elapsed) {
     if (this.crisisBeacon.visible) {
       const pulse = 0.88 + Math.sin(elapsed * 9.5) * 0.16;
       this.crisisBeacon.userData.ring.scale.setScalar(pulse);
@@ -636,41 +815,56 @@ export class PlayerAvatarController {
       this.shieldDome.rotation.y += dt * 0.35;
     }
 
+    this.updateBolts(dt);
     if (!this.active) return;
 
     this.animTime += dt;
-    if (this.overclockTimer > 0) this.overclockTimer = Math.max(0, this.overclockTimer - dt);
+    if (this.overclockTimer > 0) {
+      this.overclockTimer = Math.max(0, this.overclockTimer - dt);
+      if (this.overclockTimer <= 0) this.overclockMultiplier = 2.0;
+    }
     if (this.h100Cooldown > 0) this.h100Cooldown = Math.max(0, this.h100Cooldown - dt);
-    if (this.bowTimer > 0) this.bowTimer = Math.max(0, this.bowTimer - dt);
-    if (this.woodfishPulse > 0) this.woodfishPulse = Math.max(0, this.woodfishPulse - dt);
+    if (this.swingTimer > 0) this.swingTimer = Math.max(0, this.swingTimer - dt);
+    this.mascotCooldowns.forEach((val, key) => {
+      if (val > 0) this.mascotCooldowns.set(key, Math.max(0, val - dt));
+    });
 
-    const speed = this.baseSpeed * (this.overclockTimer > 0 ? 1.45 : 1.0);
+    if (this.keys.turnL) this.yaw += 2.1 * dt;
+    if (this.keys.turnR) this.yaw -= 2.1 * dt;
+
+    const sprintMul = this.keys.shift ? 1.55 : 1.0;
+    const buffMul = this.overclockTimer > 0 ? 1.4 : 1.0;
+    const speed = this.baseSpeed * sprintMul * buffMul;
     const prevPos = this.pos.clone();
     let moving = false;
 
-    // 1. Keyboard WASD movement relative to current camera horizontal direction
-    const kx = (this.keys.d ? 1 : 0) - (this.keys.a ? 1 : 0);
-    const kz = (this.keys.s ? 1 : 0) - (this.keys.w ? 1 : 0);
-    if (kx !== 0 || kz !== 0) {
-      const forward = new THREE.Vector3();
-      camera.getWorldDirection(forward);
-      forward.y = 0;
-      if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
-      forward.normalize();
-      const right = new THREE.Vector3(-forward.z, 0, forward.x);
+    const moveZ = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);
+    const moveX = (this.keys.d ? 1 : 0) - (this.keys.a ? 1 : 0);
 
-      const moveDir = new THREE.Vector3()
-        .addScaledVector(forward, -kz)
-        .addScaledVector(right, kx)
+    if (moveZ !== 0 || moveX !== 0) {
+      if (this.cameraMode === 'firstPerson') {
+        this._tmpFwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+        this._tmpRight.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      } else {
+        this.camera.getWorldDirection(this._tmpFwd);
+        this._tmpFwd.y = 0;
+        if (this._tmpFwd.lengthSq() < 0.001) this._tmpFwd.set(0, 0, -1);
+        this._tmpFwd.normalize();
+        this._tmpRight.set(-this._tmpFwd.z, 0, this._tmpFwd.x);
+      }
+      const dir = new THREE.Vector3()
+        .addScaledVector(this._tmpFwd, moveZ)
+        .addScaledVector(this._tmpRight, moveX)
         .normalize();
 
-      this.pos.x += moveDir.x * speed * dt;
-      this.pos.z += moveDir.z * speed * dt;
-      this.yaw = Math.atan2(moveDir.x, moveDir.z);
+      this.pos.x += dir.x * speed * dt;
+      this.pos.z += dir.z * speed * dt;
+      if (this.cameraMode !== 'firstPerson') {
+        this.yaw = Math.atan2(-dir.x, -dir.z);
+      }
       moving = true;
       if (this.callbacks.onPlayerMoved) this.callbacks.onPlayerMoved();
-    } else if (this.waypoints.length > 0) {
-      // 2. Click-to-move waypoint navigation
+    } else if (this.waypoints.length > 0 && this.cameraMode === 'thirdPerson') {
       const wp = this.waypoints[0];
       const dx = wp.x - this.pos.x;
       const dz = wp.z - this.pos.z;
@@ -682,22 +876,80 @@ export class PlayerAvatarController {
         const step = Math.min(dist, speed * dt);
         this.pos.x += (dx / dist) * step;
         this.pos.z += (dz / dist) * step;
-        this.yaw = Math.atan2(dx, dz);
+        this.yaw = Math.atan2(-dx, -dz);
         moving = true;
       }
     }
 
     clampOutOfLake(this.pos, prevPos);
-    this.pos.y = getGroundY(this.pos.x, this.pos.z);
+    const floorY = getGroundY(this.pos.x, this.pos.z);
 
-    // Record breadcrumb trail for parade snake followers
+    if (!this.grounded || this.pos.y > floorY + 0.01) {
+      this.vy -= 28.0 * dt;
+      this.pos.y += this.vy * dt;
+      if (this.pos.y <= floorY) {
+        this.pos.y = floorY;
+        this.vy = 0;
+        this.grounded = true;
+      }
+    } else {
+      this.pos.y = floorY;
+    }
+
+    if (this.cameraMode === 'firstPerson') {
+      if (moving && this.grounded) {
+        this.walkBobPhase += dt * (this.keys.shift ? 13.5 : 9.5);
+      }
+      const bobY = moving && this.grounded ? Math.sin(this.walkBobPhase) * 0.1 : Math.sin(elapsed * 2.0) * 0.02;
+      const bobX = moving && this.grounded ? Math.cos(this.walkBobPhase * 0.5) * 0.06 : 0;
+
+      this.camera.position.set(this.pos.x, this.pos.y + 2.05 + bobY, this.pos.z);
+      this._fpEuler.set(this.pitch, this.yaw, 0, 'YXZ');
+      this.camera.quaternion.setFromEuler(this._fpEuler);
+
+      const swingProgress = this.swingTimer > 0 ? Math.sin((this.swingTimer / 0.24) * Math.PI) : 0;
+      const scep = this.fpWeaponGroup.userData.scepter;
+      this.fpWeaponGroup.position.set(
+        0.56 + bobX * 0.45 - swingProgress * 0.18,
+        -0.42 + bobY * 0.35 + swingProgress * 0.1,
+        -1.02 - swingProgress * 0.26
+      );
+      if (scep) {
+        scep.rotation.x = -0.35 - swingProgress * 0.85;
+        scep.rotation.z = 0.12 + swingProgress * 0.28;
+      }
+      if (this.fpWeaponGroup.userData.gem) {
+        this.fpWeaponGroup.userData.gem.rotation.y = elapsed * 2.4;
+      }
+      if (this.fpWeaponGroup.userData.ring) {
+        this.fpWeaponGroup.userData.ring.rotation.z = elapsed * 1.4;
+      }
+    } else {
+      this.group.position.copy(this.pos);
+      this.group.rotation.y = this.yaw + Math.PI;
+      const bob = moving ? Math.abs(Math.sin(elapsed * 11.5)) * 0.2 : Math.sin(elapsed * 2.6) * 0.05;
+      this.bodyPivot.position.y = bob;
+      this.haloOuter.rotation.z = elapsed * 1.4;
+      this.haloInner.rotation.y = -elapsed * 2.1;
+      this.staffGem.rotation.y = elapsed * 2.4;
+
+      if (this.badgeEl) {
+        const proj = new THREE.Vector3(this.pos.x, this.pos.y + 3.25, this.pos.z).project(this.camera);
+        if (proj.z > 1) {
+          this.badgeEl.style.display = 'none';
+        } else {
+          this.badgeEl.style.display = 'inline-flex';
+          this.badgeEl.style.left = `${(proj.x * 0.5 + 0.5) * window.innerWidth}px`;
+          this.badgeEl.style.top = `${(-proj.y * 0.5 + 0.5) * window.innerHeight}px`;
+        }
+      }
+    }
+
     const lastTrail = this.trailHistory[0];
     if (!lastTrail || Math.hypot(this.pos.x - lastTrail.x, this.pos.z - lastTrail.z) > 0.65) {
       this.trailHistory.unshift({ x: this.pos.x, y: this.pos.y, z: this.pos.z });
-      if (this.trailHistory.length > 90) this.trailHistory.length = 90;
+      if (this.trailHistory.length > 96) this.trailHistory.length = 96;
     }
-
-    // Update parade followers smoothly along breadcrumbs
     for (let i = this.paradePilgrims.length - 1; i >= 0; i--) {
       const p = this.paradePilgrims[i];
       if (!p || p.vendorId !== this.vendorId || p.state !== 'PARADE_FOLLOW') {
@@ -705,13 +957,12 @@ export class PlayerAvatarController {
         this.updateBadgeLabel();
         continue;
       }
-      const trailIdx = Math.min(this.trailHistory.length - 1, (i + 1) * 3);
-      const anchor = this.trailHistory[trailIdx] || this.pos;
+      const anchor = this.trailHistory[Math.min(this.trailHistory.length - 1, (i + 1) * 3)] || this.pos;
       const dx = anchor.x - p.pos.x;
       const dz = anchor.z - p.pos.z;
       const d = Math.hypot(dx, dz);
       if (d > 0.35) {
-        const fStep = Math.min(d, (speed * 1.05) * dt);
+        const fStep = Math.min(d, speed * 1.05 * dt);
         p.pos.x += (dx / d) * fStep;
         p.pos.z += (dz / d) * fStep;
         p.pos.y = getGroundY(p.pos.x, p.pos.z);
@@ -719,27 +970,24 @@ export class PlayerAvatarController {
       }
     }
 
-    // Check Central H100 Reliquary Buff!
     const distCenter = Math.hypot(this.pos.x, this.pos.z);
-    this.nearH100 = distCenter < 11.5;
+    this.nearH100 = distCenter < 13.0;
     if (this.nearH100 && this.h100Cooldown <= 0) {
       this.overclockTimer = 20.0;
+      this.overclockMultiplier = 2.0;
       this.h100Cooldown = 35.0;
-      if (this.particles) {
-        this.particles.emitConversionBurst(this.pos, '#38bdf8');
-      }
+      if (this.particles) this.particles.emitConversionBurst(this.pos, '#38bdf8');
       if (this.callbacks.onH100Buff) this.callbacks.onH100Buff();
     }
 
-    // Check Shrine Proximity (Patron Offering + 22-Shrine Discovery!)
     this.nearPatronShrine = false;
     for (let i = 0; i < this.world.altarList.length; i++) {
       const altar = this.world.altarList[i];
       const d = Math.hypot(this.pos.x - altar.position.x, this.pos.z - altar.position.z);
-      if (d < 15.5) {
+      if (d < 16.5) {
         if (altar.id === this.vendorId) {
           this.nearPatronShrine = true;
-          if (this.paradePilgrims.length > 0 && d < 13.5 && this.callbacks.onAutoOfferReady) {
+          if (this.paradePilgrims.length > 0 && d < 14.5 && this.callbacks.onAutoOfferReady) {
             this.callbacks.onAutoOfferReady(this.paradePilgrims.length);
           }
         }
@@ -752,64 +1000,30 @@ export class PlayerAvatarController {
       }
     }
 
-    // Find closest enemy pilgrim within debate reach (11m)
+    this.nearbyMascot = this.world.mascots ? this.world.mascots.getNearestMascot(this.pos, 11.5) : null;
+
     let closest = null;
-    let bestD = 11.5;
+    let bestScore = Infinity;
     const list = this.pilgrimMgr.pilgrims;
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
       if (!p.visible || p.vendorId === this.vendorId) continue;
       const d = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
-      if (d < bestD) {
-        bestD = d;
+      if (d < 12.5 && d < bestScore) {
+        bestScore = d;
         closest = p;
       }
     }
     this.nearbyEnemy = closest;
 
-    // Animate Hero Avatar
-    this.group.position.copy(this.pos);
-    // Smooth yaw interpolation
-    let dYaw = Math.atan2(Math.sin(this.yaw - this.group.rotation.y), Math.cos(this.yaw - this.group.rotation.y));
-    this.group.rotation.y += dYaw * Math.min(1, dt * 12);
-
-    const bob = moving ? Math.abs(Math.sin(elapsed * 11.5)) * 0.22 : Math.sin(elapsed * 2.8) * 0.05;
-    const pulseBoost = this.woodfishPulse > 0 ? Math.sin((this.woodfishPulse / 0.28) * Math.PI) * 0.35 : 0;
-    this.bodyPivot.position.y = bob + pulseBoost;
-    this.bodyPivot.rotation.x = this.bowTimer > 0 ? Math.sin(elapsed * 5.0) * 0.35 + 0.35 : moving ? 0.14 : 0;
-    this.bodyPivot.rotation.z = moving ? Math.sin(elapsed * 11.5) * 0.08 : 0;
-
-    this.haloOuter.rotation.z = elapsed * 1.4;
-    this.haloInner.rotation.y = -elapsed * 2.1;
-    this.staffGem.rotation.y = elapsed * 2.4;
-    this.staffGem.position.y = 1.24 + Math.sin(elapsed * 4.0) * 0.07;
-
-    const ringScale = (this.overclockTimer > 0 ? 1.28 : 1.0) + Math.sin(elapsed * 5.0) * 0.08;
-    this.groundRing.scale.setScalar(ringScale);
-
-    if (this.targetRing.visible) {
-      const trs = 0.9 + Math.sin(elapsed * 7.0) * 0.14;
-      this.targetRing.scale.setScalar(trs);
-    }
-
-    // Optional smooth third-person follow camera
-    if (this.followCamera && controls) {
-      const desiredTarget = new THREE.Vector3(this.pos.x, this.pos.y + 2.2, this.pos.z);
-      const delta = desiredTarget.clone().sub(controls.target).multiplyScalar(Math.min(1, dt * 4.5));
-      controls.target.add(delta);
-      camera.position.add(delta);
-    }
-
-    // Project floating Avatar Badge into 2D overlay
-    if (this.badgeEl) {
-      const proj = new THREE.Vector3(this.pos.x, this.pos.y + 3.25, this.pos.z).project(camera);
-      if (proj.z > 1) {
-        this.badgeEl.style.display = 'none';
-      } else {
-        this.badgeEl.style.display = 'inline-flex';
-        this.badgeEl.style.left = `${(proj.x * 0.5 + 0.5) * window.innerWidth}px`;
-        this.badgeEl.style.top = `${(-proj.y * 0.5 + 0.5) * window.innerHeight}px`;
-      }
+    if (this.nearbyMascot && (this.mascotCooldowns.get(this.nearbyMascot.id) || 0) <= 0) {
+      this.aimContext = { kind: 'mascot', target: this.nearbyMascot };
+    } else if (this.paradePilgrims.length > 0 && this.nearPatronShrine) {
+      this.aimContext = { kind: 'offer', count: this.paradePilgrims.length };
+    } else if (this.nearbyEnemy) {
+      this.aimContext = { kind: 'enemy', pilgrim: this.nearbyEnemy };
+    } else {
+      this.aimContext = null;
     }
   }
 }

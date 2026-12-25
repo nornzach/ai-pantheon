@@ -1,17 +1,14 @@
 import { getLang, getVendorLocalized } from './i18n.js';
-import { soundEngine } from './audio.js?v=4.0.0';
+import { soundEngine } from './audio.js?v=5.0.0';
 
 // ============================================================================
-// GUIDED CRUSADE GAME ENGINE ("硅基教宗 · 护教圣战" / "CRUSADE OF THE PONTIFF")
-// - 15s Guided Onboarding Ceremony (Direct Pick OR 3-Q AI Meme Destiny Quiz)
-// - Non-blocking 3-Step Interactive Micro-Tutorial
-// - Tactile Cyber Wooden-Fish Combo Clicker [Space] + 4 Active Pontiff Skills [1-4]
-// - Dynamic Rival Crises & Interactive QTE Defense [R]
-// - Street Debate Parade [E] + Patron Altar Offering [F]
-// - High-DPI Client-Side Canvas PNG Shareable Crusade Report Card
+// CRUSADE ENGINE v5.0 — PERSISTENT SAVE & HISTORY · FIRST-PERSON ACTION LOOP
+// · MASCOT BLESSINGS · MINIMALIST GAME HUD · SETTINGS & OPTIONAL DEV SANDBOX
 // ============================================================================
 
-const MATCH_DURATION_SEC = 180; // 3-minute exciting Crusade match
+const MATCH_DURATION_SEC = 180;
+const CRUSADE_SAVE_KEY = 'ai_pantheon_crusade_save_v5';
+const CRUSADE_HISTORY_KEY = 'ai_pantheon_history_v5';
 
 const DESTINY_QUIZ = [
   {
@@ -89,55 +86,36 @@ const PATRON_TITLES = {
 };
 
 const SKILLS_DEF = [
-  {
-    slot: 1,
-    key: '1',
-    icon: '🙏',
-    cost: 45,
-    cooldown: 5,
-    zhName: '布道招徒',
-    enName: 'Rally Flock',
-    zhDesc: '召唤 18 名新信徒跨桥奔赴本命圣殿',
-    enDesc: 'Summon 18 loyal believers across the grand bridges'
-  },
-  {
-    slot: 2,
-    key: '2',
-    icon: '⚡',
-    cost: 110,
-    cooldown: 14,
-    zhName: '发版SOTA',
-    enName: 'Drop SOTA',
-    zhDesc: '降下新模型神迹，策反别家信徒并夺取黄金王冠',
-    enDesc: 'Unleash SOTA beam, steal rival devotees & claim Crown'
-  },
-  {
-    slot: 3,
-    key: '3',
-    icon: '💸',
-    cost: 80,
-    cooldown: 18,
-    zhName: '价格屠夫',
-    enName: 'Price Slash',
-    zhDesc: '发动 API 价格大赦，吸引全城精明信徒转投而来',
-    enDesc: 'Slash API prices to lure ~18% of rival devotees'
-  },
-  {
-    slot: 4,
-    key: '4',
-    icon: '🛡️',
-    cost: 60,
-    cooldown: 12,
-    zhName: '算力护盾',
-    enName: 'H100 Shield',
-    zhDesc: '立即扑灭当前危机，并张开 15 秒免伤信仰护盾',
-    enDesc: 'Instantly extinguish crisis & raise 15s golden shield'
-  }
+  { slot: 1, key: '1', icon: '🙏', cost: 45, cooldown: 5, zhName: '布道招徒', enName: 'Rally Flock', zhDesc: '召唤 18 名新信徒跨桥奔赴本命圣殿', enDesc: 'Summon 18 loyal believers across the grand bridges' },
+  { slot: 2, key: '2', icon: '⚡', cost: 110, cooldown: 14, zhName: '发版SOTA', enName: 'Drop SOTA', zhDesc: '降下新模型神迹，策反别家信徒并夺取黄金王冠', enDesc: 'Unleash SOTA beam, steal rival devotees & claim Crown' },
+  { slot: 3, key: '3', icon: '💸', cost: 80, cooldown: 18, zhName: '价格屠夫', enName: 'Price Slash', zhDesc: '发动 API 价格大赦，吸引全城精明信徒转投而来', enDesc: 'Slash API prices to lure ~18% of rival devotees' },
+  { slot: 4, key: '4', icon: '🛡️', cost: 60, cooldown: 12, zhName: '算力护盾', enName: 'H100 Shield', zhDesc: '立即扑灭当前危机，并张开 15 秒免伤信仰护盾', enDesc: 'Instantly extinguish crisis & raise 15s golden shield' }
 ];
 
 function getPatronTitle(vendorId, lang) {
   const rec = PATRON_TITLES[vendorId] || PATRON_TITLES.default;
   return rec[lang] || rec.en;
+}
+
+function loadHistoryArchive() {
+  try {
+    const raw = localStorage.getItem(CRUSADE_HISTORY_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.lifetime && Array.isArray(parsed.matches)) return parsed;
+    }
+  } catch (e) {}
+  return {
+    lifetime: {
+      totalMatches: 0,
+      wins: 0,
+      totalWoodfish: 0,
+      totalConverts: 0,
+      totalCrisesSaved: 0,
+      allVisitedShrines: []
+    },
+    matches: []
+  };
 }
 
 export class CrusadeGameController {
@@ -147,18 +125,18 @@ export class CrusadeGameController {
 
     this.mode = 'crusade'; // 'crusade' | 'sandbox'
     this.phase = 'onboarding'; // 'onboarding' | 'playing' | 'finished' | 'endless'
+    this.devSandboxEnabled = false; // DEFAULT OFF — hides all demo/admin UI!
+    this.drawerOpen = false;
 
     this.patronVendorId = 'deepseek';
     this.nickname = '';
     this.destinedTitle = null;
 
-    // Onboarding quiz state
-    this.quizTab = 'pick'; // 'pick' | 'quiz'
+    this.quizTab = 'pick';
     this.quizStep = 0;
     this.quizScores = {};
 
-    // Match resources & stats
-    this.mana = 50;
+    this.mana = 65;
     this.combo = 1;
     this.maxCombo = 1;
     this.comboDecayTimer = 0;
@@ -166,7 +144,6 @@ export class CrusadeGameController {
     this.shieldTimer = 0;
     this.cooldowns = { 1: 0, 2: 0, 3: 0, 4: 0 };
 
-    // Stats for shareable PNG report card
     this.stats = {
       woodfishTaps: 0,
       skillsCast: 0,
@@ -177,52 +154,200 @@ export class CrusadeGameController {
       paradeOffered: 0,
       shrinesVisited: 1,
       bestRank: 22,
-      crownSeconds: 0
+      crownSeconds: 0,
+      mascotsBlessed: 0
     };
 
-    // Micro-tutorial progress
-    this.tutorial = {
-      taps: 0,
-      skills: 0,
-      actionDone: false,
-      completed: false
-    };
+    this.tutorial = { taps: 0, skills: 0, actionDone: false, completed: false };
+    this.history = loadHistoryArchive();
 
-    // Active Crisis QTE state
     this.activeCrisis = null;
-    this.nextCrisisTimer = 21;
-    this.rivalAmbushTimer = 36;
+    this.nextCrisisTimer = 24;
+    this.rivalAmbushTimer = 40;
     this.toastTimeout = null;
-    this.lastOfferToastTime = 0;
+    this._saveTimer = 0;
+    this._hudTick = 0;
+    this._matchArchived = false;
 
     this.bindUI();
     this.bindGlobalHotkeys();
+
+    window.addEventListener('beforeunload', () => this.persistSession());
   }
 
-  // Decide initial experience cleanly
+  // ============================================================================
+  // PERSISTENT SAVE / RESUME & ARCHIVE
+  // ============================================================================
+  persistSession() {
+    if (this.phase === 'onboarding') return;
+    try {
+      const payload = {
+        v: 5,
+        patronVendorId: this.patronVendorId,
+        nickname: this.nickname,
+        destinedTitle: this.destinedTitle,
+        mana: Math.round(this.mana * 10) / 10,
+        combo: this.combo,
+        maxCombo: this.maxCombo,
+        timeLeft: Math.round(this.timeLeft * 10) / 10,
+        phase: this.phase === 'finished' ? 'endless' : this.phase,
+        cameraMode: this.avatar.cameraMode,
+        devSandboxEnabled: this.devSandboxEnabled,
+        stats: this.stats,
+        visitedShrines: Array.from(this.avatar.visitedShrines),
+        avatarPos: {
+          x: Math.round(this.avatar.pos.x * 100) / 100,
+          z: Math.round(this.avatar.pos.z * 100) / 100,
+          yaw: Math.round(this.avatar.yaw * 1000) / 1000
+        },
+        tutorial: this.tutorial,
+        savedAt: new Date().toISOString()
+      };
+      localStorage.setItem(CRUSADE_SAVE_KEY, JSON.stringify(payload));
+      this.saveHistoryArchive();
+      this.game.saveDataToStorage();
+    } catch (e) {}
+  }
+
+  saveHistoryArchive() {
+    try {
+      const merged = new Set([
+        ...(this.history.lifetime.allVisitedShrines || []),
+        ...Array.from(this.avatar.visitedShrines)
+      ]);
+      this.history.lifetime.allVisitedShrines = Array.from(merged);
+      localStorage.setItem(CRUSADE_HISTORY_KEY, JSON.stringify(this.history));
+    } catch (e) {}
+  }
+
+  archiveCurrentMatch() {
+    if (this._matchArchived) return;
+    this._matchArchived = true;
+    const vendor = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
+    const counts = this.game.pilgrimMgr.getFollowerCounts();
+    const rank = this.getPatronRank();
+    const evalRes = this.computeReportGrade(rank);
+
+    const record = {
+      id: `match-${Date.now()}`,
+      date: new Date().toLocaleString(),
+      patronId: this.patronVendorId,
+      patronName: vendor?.name || this.patronVendorId,
+      model: vendor?.currentModel || '',
+      nickname: this.nickname,
+      rank,
+      grade: evalRes.grade,
+      followers: counts[this.patronVendorId] || 0,
+      converts: this.stats.defectorsStolen,
+      crisesSaved: this.stats.crisesSaved,
+      woodfishTaps: this.stats.woodfishTaps,
+      shrinesVisited: this.avatar.visitedShrines.size
+    };
+
+    this.history.matches.unshift(record);
+    if (this.history.matches.length > 30) this.history.matches.length = 30;
+    this.history.lifetime.totalMatches += 1;
+    if (rank === 1) this.history.lifetime.wins += 1;
+    this.saveHistoryArchive();
+    this.renderHistoryList();
+  }
+
+  clearAllSaves() {
+    localStorage.removeItem(CRUSADE_SAVE_KEY);
+    localStorage.removeItem(CRUSADE_HISTORY_KEY);
+    this.history = loadHistoryArchive();
+    this.clearCrisis();
+    this.avatar.despawn();
+    document.getElementById('settings-modal-backdrop')?.classList.remove('open');
+    this.phase = 'onboarding';
+    document.body.classList.add('onboarding-active');
+    this.renderOnboarding();
+    document.getElementById('onboarding-overlay')?.classList.add('open');
+  }
+
   bootInitialExperience() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'sandbox') {
+      this.setDevSandbox(true);
       this.enterSandboxMode();
       return;
     }
+
+    // Try auto-resuming persisted session so refresh NEVER loses player progress!
+    try {
+      const raw = localStorage.getItem(CRUSADE_SAVE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved && saved.patronVendorId && this.game.data.vendors.some((v) => v.id === saved.patronVendorId)) {
+          this.restoreSavedSession(saved);
+          return;
+        }
+      }
+    } catch (e) {}
+
+    // Fresh visitor -> show clean 15s Guided Vow Ceremony
     this.mode = 'crusade';
     this.phase = 'onboarding';
-    document.body.classList.add('game-mode');
-    document.body.classList.add('onboarding-active');
+    this.setDevSandbox(false);
+    document.body.classList.add('game-mode', 'onboarding-active');
     if (this.game.eventEngine) this.game.eventEngine.enabled = false;
     this.renderOnboarding();
     document.getElementById('onboarding-overlay')?.classList.add('open');
-    this.syncModeToggleButton();
+  }
+
+  restoreSavedSession(saved) {
+    this.mode = 'crusade';
+    this.phase = saved.phase === 'endless' ? 'endless' : 'playing';
+    this.patronVendorId = saved.patronVendorId;
+    this.nickname = saved.nickname || (getLang() === 'en' ? 'Silicon Pontiff' : '硅基教宗');
+    this.destinedTitle = saved.destinedTitle || null;
+    this.mana = Number.isFinite(saved.mana) ? saved.mana : 65;
+    this.combo = saved.combo || 1;
+    this.maxCombo = saved.maxCombo || 1;
+    this.timeLeft = Number.isFinite(saved.timeLeft) && saved.timeLeft > 5 ? saved.timeLeft : MATCH_DURATION_SEC;
+    if (saved.stats) Object.assign(this.stats, saved.stats);
+    if (saved.tutorial) Object.assign(this.tutorial, saved.tutorial);
+    if (Array.isArray(saved.visitedShrines)) {
+      this.avatar.visitedShrines = new Set(saved.visitedShrines);
+    }
+
+    this.setDevSandbox(Boolean(saved.devSandboxEnabled));
+    document.body.classList.add('game-mode');
+    document.body.classList.remove('onboarding-active');
+    document.getElementById('onboarding-overlay')?.classList.remove('open');
+    if (this.game.eventEngine) this.game.eventEngine.enabled = false;
+
+    const vendor = this.game.data.vendors.find((v) => v.id === this.patronVendorId) || this.game.data.vendors[0];
+    this.avatar.spawnForPatron(vendor, this.nickname, saved.avatarPos, saved.cameraMode || 'firstPerson');
+
+    this.renderSkillButtons();
+    this.renderTutorial();
+    this.updateGameHUD();
+    this.renderSettingsModalState();
+
+    const isEn = getLang() === 'en';
+    const rank = this.getPatronRank();
+    this.showGameToast(
+      isEn
+        ? `💾 Restored saved Crusade (${vendor.name} · Rank #${rank}) — Click screen for mouse look!`
+        : `💾 已自动恢复上次存档（${vendor.name} · 当前 #${rank} 名）— 点击画面进入第一视角！`
+    );
+  }
+
+  setDevSandbox(enabled) {
+    this.devSandboxEnabled = Boolean(enabled);
+    document.body.classList.toggle('dev-sandbox', this.devSandboxEnabled);
+    const chk = document.getElementById('chk-dev-sandbox');
+    if (chk) chk.checked = this.devSandboxEnabled;
   }
 
   enterSandboxMode() {
     this.mode = 'sandbox';
     this.phase = 'sandbox';
-    document.body.classList.remove('game-mode');
-    document.body.classList.remove('onboarding-active');
+    this.setDevSandbox(true);
+    document.body.classList.remove('game-mode', 'onboarding-active');
     document.getElementById('onboarding-overlay')?.classList.remove('open');
-    document.getElementById('report-modal-backdrop')?.classList.remove('open');
+    document.getElementById('settings-modal-backdrop')?.classList.remove('open');
     this.clearCrisis();
     this.avatar.despawn();
     if (this.game.eventEngine) {
@@ -248,28 +373,74 @@ export class CrusadeGameController {
     const btn = document.getElementById('btn-mode-toggle');
     if (!btn) return;
     const isEn = getLang() === 'en';
-    if (this.mode === 'crusade') {
-      btn.textContent = isEn ? '🏛️ Sandbox Mode' : '🏛️ 切回上帝沙盒';
-      btn.classList.remove('active');
-    } else {
-      btn.textContent = isEn ? '⚔️ Play Crusade' : '⚔️ 进入护教游戏';
-      btn.classList.add('active');
-    }
+    btn.textContent = this.mode === 'crusade'
+      ? (isEn ? '🏛️ Exit to Sandbox' : '🏛️ 退出到纯沙盒')
+      : (isEn ? '⚔️ Play Crusade' : '⚔️ 进入护教游戏');
   }
 
   bindUI() {
-    // Top-bar mode switcher
+    // Minimalist Top-Right Game Icon Buttons
+    document.getElementById('btn-open-drawer')?.addEventListener('click', () => {
+      this.toggleLeaderboardDrawer();
+    });
+    document.getElementById('btn-open-settings')?.addEventListener('click', () => {
+      this.avatar.exitPointerLock();
+      this.renderSettingsModalState();
+      this.renderHistoryList();
+      document.getElementById('settings-modal-backdrop')?.classList.add('open');
+    });
+    document.getElementById('btn-close-settings')?.addEventListener('click', () => {
+      document.getElementById('settings-modal-backdrop')?.classList.remove('open');
+    });
+    document.getElementById('btn-open-report-top')?.addEventListener('click', () => {
+      this.avatar.exitPointerLock();
+      this.finishMatchAndOpenReport();
+    });
+
+    // Settings Modal Controls
+    document.getElementById('chk-dev-sandbox')?.addEventListener('change', (e) => {
+      this.setDevSandbox(e.target.checked);
+      this.persistSession();
+    });
+    document.getElementById('btn-set-camera')?.addEventListener('click', () => {
+      this.avatar.toggleCameraMode();
+      this.renderSettingsModalState();
+      this.persistSession();
+    });
+    document.getElementById('btn-set-lang')?.addEventListener('click', () => {
+      document.getElementById('btn-lang')?.click();
+    });
+    document.getElementById('btn-set-atmo')?.addEventListener('click', () => {
+      document.getElementById('btn-atmosphere')?.click();
+      this.renderSettingsModalState();
+    });
+    document.getElementById('btn-set-audio')?.addEventListener('click', () => {
+      document.getElementById('btn-audio')?.click();
+      this.renderSettingsModalState();
+    });
+    document.getElementById('btn-set-new-run')?.addEventListener('click', () => {
+      document.getElementById('settings-modal-backdrop')?.classList.remove('open');
+      this.clearCrisis();
+      this.avatar.exitPointerLock();
+      this.phase = 'onboarding';
+      document.body.classList.add('onboarding-active');
+      this.renderOnboarding();
+      document.getElementById('onboarding-overlay')?.classList.add('open');
+    });
+    document.getElementById('btn-set-clear-save')?.addEventListener('click', () => {
+      this.clearAllSaves();
+    });
+
+    // Legacy Sandbox Mode switch (visible only when Dev Sandbox enabled)
     document.getElementById('btn-mode-toggle')?.addEventListener('click', () => {
       if (this.mode === 'crusade') this.enterSandboxMode();
       else this.enterCrusadeMode();
     });
 
-    // Onboarding language switch mirror
+    // Onboarding controls
     document.getElementById('btn-onboard-lang')?.addEventListener('click', () => {
       document.getElementById('btn-lang')?.click();
     });
-
-    // Onboarding tabs (Direct Pick vs 3-Q Destiny Quiz)
     document.getElementById('tab-onboard-pick')?.addEventListener('click', () => {
       this.quizTab = 'pick';
       this.renderOnboarding();
@@ -280,78 +451,40 @@ export class CrusadeGameController {
       this.quizScores = {};
       this.renderOnboarding();
     });
-
-    // Onboarding full 22-vendor select
     document.getElementById('onboard-vendor-select')?.addEventListener('change', (e) => {
       this.patronVendorId = e.target.value;
       this.destinedTitle = null;
       this.renderOnboardingCards();
     });
-
-    // Start Crusade button!
     document.getElementById('btn-start-crusade')?.addEventListener('click', () => {
       const nickInput = document.getElementById('onboard-nickname');
       const rawNick = nickInput ? nickInput.value.trim() : '';
       this.nickname = rawNick || (getLang() === 'en' ? 'Silicon Pontiff' : '硅基教宗');
       this.startCrusadeMatch();
     });
-
-    // Skip straight to sandbox
     document.getElementById('btn-skip-sandbox')?.addEventListener('click', () => {
       this.enterSandboxMode();
     });
 
-    // Game HUD: Woodfish Clicker
-    document.getElementById('btn-woodfish')?.addEventListener('click', (e) => {
-      this.tapWoodfish(e.clientX, e.clientY);
+    // Minimalist Bottom 5-Slot Action Hotbar (clickable fallback, primarily keyboard/LMB driven!)
+    document.getElementById('btn-woodfish')?.addEventListener('click', () => {
+      this.primaryStrike();
     });
-
-    // Game HUD: 4 Skills
     document.querySelectorAll('[data-skill-slot]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.castSkill(Number(btn.dataset.skillSlot));
-      });
-    });
-
-    // Game HUD: Avatar Action Buttons
-    document.getElementById('btn-av-debate')?.addEventListener('click', () => {
-      this.triggerStreetDebate();
-    });
-    document.getElementById('btn-av-offer')?.addEventListener('click', () => {
-      this.triggerOfferOrWalkHome();
-    });
-    document.getElementById('btn-av-follow')?.addEventListener('click', () => {
-      this.avatar.followCamera = !this.avatar.followCamera;
-      this.updateGameHUD();
-    });
-
-    // Top Crusade Bar buttons: Finish & Report / Switch Patron
-    document.getElementById('btn-finish-report')?.addEventListener('click', () => {
-      this.finishMatchAndOpenReport();
-    });
-    document.getElementById('btn-repick-patron')?.addEventListener('click', () => {
-      this.clearCrisis();
-      this.phase = 'onboarding';
-      document.body.classList.add('onboarding-active');
-      this.renderOnboarding();
-      document.getElementById('onboarding-overlay')?.classList.add('open');
+      btn.addEventListener('click', () => this.castSkill(Number(btn.dataset.skillSlot)));
     });
 
     // Crisis QTE button
-    document.getElementById('btn-crisis-tap')?.addEventListener('click', () => {
-      this.tapCrisisAction();
-    });
+    document.getElementById('btn-crisis-tap')?.addEventListener('click', () => this.tapCrisisAction());
     document.getElementById('btn-crisis-focus')?.addEventListener('click', () => {
-      if (this.activeCrisis) this.game.focusOnAltar(this.activeCrisis.vendorId);
+      if (this.activeCrisis) {
+        this.avatar.walkHomeToPatron();
+      }
     });
 
     // Report Modal buttons
-    document.getElementById('btn-report-download')?.addEventListener('click', () => {
-      this.downloadReportPNG();
-    });
-    document.getElementById('btn-report-copy')?.addEventListener('click', () => {
-      this.copyShareText();
-    });
+    document.getElementById('btn-report-download')?.addEventListener('click', () => this.downloadReportPNG());
+    document.getElementById('btn-report-copy')?.addEventListener('click', () => this.copyShareText());
     document.getElementById('btn-report-replay')?.addEventListener('click', () => {
       document.getElementById('report-modal-backdrop')?.classList.remove('open');
       this.phase = 'onboarding';
@@ -362,6 +495,7 @@ export class CrusadeGameController {
     document.getElementById('btn-report-endless')?.addEventListener('click', () => {
       document.getElementById('report-modal-backdrop')?.classList.remove('open');
       this.phase = 'endless';
+      this.persistSession();
       this.updateGameHUD();
     });
     document.getElementById('btn-close-report')?.addEventListener('click', () => {
@@ -369,6 +503,20 @@ export class CrusadeGameController {
       if (this.phase === 'finished') this.phase = 'endless';
       this.updateGameHUD();
     });
+
+    // Pointer-lock banner quick click
+    document.getElementById('fp-lock-pill')?.addEventListener('click', () => {
+      this.avatar.requestFirstPersonLock();
+    });
+  }
+
+  toggleLeaderboardDrawer(forceState = null) {
+    this.drawerOpen = forceState !== null ? forceState : !this.drawerOpen;
+    document.body.classList.toggle('drawer-open', this.drawerOpen);
+    if (this.drawerOpen) {
+      this.avatar.exitPointerLock();
+      this.game.updateLeaderboardAndStats();
+    }
   }
 
   bindGlobalHotkeys() {
@@ -377,37 +525,46 @@ export class CrusadeGameController {
       if (this.phase !== 'playing' && this.phase !== 'endless') return;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
-      if (e.code === 'Space') {
+      const l = e.key.toLowerCase();
+      if (l === 'f' || l === 'j') {
         e.preventDefault();
-        const btn = document.getElementById('btn-woodfish');
-        const rect = btn?.getBoundingClientRect();
-        this.tapWoodfish(rect ? rect.left + rect.width / 2 : window.innerWidth / 2, rect ? rect.top : window.innerHeight - 100);
+        this.primaryStrike();
       } else if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
         this.castSkill(Number(e.key));
-      } else if (e.key.toLowerCase() === 'e') {
-        this.triggerStreetDebate();
-      } else if (e.key.toLowerCase() === 'f') {
-        this.triggerOfferOrWalkHome();
-      } else if (e.key.toLowerCase() === 'r' && this.activeCrisis) {
+      } else if (l === 'e') {
+        this.contextInteract();
+      } else if (l === 'g') {
+        this.avatar.walkHomeToPatron();
+      } else if (l === 'r' && this.activeCrisis) {
         this.tapCrisisAction();
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        this.toggleLeaderboardDrawer();
       }
     });
   }
 
-  // Handle ground click-to-move in Crusade Mode (called from main.js pointerup)
   handleWorldGroundClick(point) {
     if (this.mode !== 'crusade' || (this.phase !== 'playing' && this.phase !== 'endless')) return false;
+    if (this.avatar.cameraMode === 'firstPerson') {
+      // Clicking canvas in First-Person enters mouse-look pointer lock cleanly!
+      if (!this.avatar.pointerLocked) {
+        this.avatar.requestFirstPersonLock();
+      }
+      return true;
+    }
     this.avatar.setMoveDestination(point);
     this.markTutorialAction();
     return true;
   }
 
-  // Refresh all Crusade UI text cleanly whenever language toggles
   refreshLanguage() {
     this.syncModeToggleButton();
     if (this.phase === 'onboarding') this.renderOnboarding();
     this.renderSkillButtons();
     this.renderTutorial();
+    this.renderSettingsModalState();
+    this.renderHistoryList();
     this.updateGameHUD();
     if (this.activeCrisis) this.renderCrisisBanner();
     if (document.getElementById('report-modal-backdrop')?.classList.contains('open')) {
@@ -416,29 +573,266 @@ export class CrusadeGameController {
   }
 
   // ============================================================================
-  // ONBOARDING CEREMONY (DIRECT PICK + 3-QUESTION MEME DESTINY QUIZ)
+  // REAL-TIME PRIMARY ACTION [LMB / F]: SCEPTER STRIKE + WOODFISH + ORACLE BOLT!
+  // ============================================================================
+  primaryStrike() {
+    if (this.mode !== 'crusade' || (this.phase !== 'playing' && this.phase !== 'endless')) return;
+
+    this.stats.woodfishTaps++;
+    this.history.lifetime.totalWoodfish += 1;
+    this.combo = Math.min(30, this.combo + 1);
+    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+    this.comboDecayTimer = 2.6;
+
+    const isCrit = Math.random() < 0.16 || this.combo % 10 === 0;
+    const ocMul = this.avatar.overclockTimer > 0 ? this.avatar.overclockMultiplier : 1.0;
+    const mult = (1 + Math.min(2.0, (this.combo - 1) * 0.08)) * ocMul;
+    const gain = Math.round((isCrit ? 15 : 8) * mult);
+    this.mana = Math.min(999, this.mana + gain);
+
+    const vendor = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
+    if (vendor) vendor.faith += gain * 2;
+
+    soundEngine.playWoodfish(this.combo, isCrit);
+    this.avatar.fireOracleBolt(this.activeCrisis ? this.activeCrisis.vendorId : null);
+
+    const btn = document.getElementById('btn-woodfish');
+    if (btn) {
+      btn.classList.remove('hit');
+      void btn.offsetWidth;
+      btn.classList.add('hit');
+    }
+
+    this.spawnFloatingGain(
+      window.innerWidth * 0.5 + (Math.random() - 0.5) * 44,
+      window.innerHeight * 0.46,
+      isCrit ? `💥 +${gain}` : `+${gain}`,
+      isCrit
+    );
+
+    if (!this.tutorial.completed) {
+      this.tutorial.taps = Math.min(5, this.tutorial.taps + 1);
+      this.checkTutorialCompletion();
+      this.renderTutorial();
+    }
+    this.updateGameHUD();
+  }
+
+  // Called when a fired 3D Oracle Bolt physically hits an enemy pilgrim!
+  handleBoltConversion(res) {
+    this.stats.streetDebatesWon++;
+    this.stats.defectorsStolen++;
+    this.history.lifetime.totalConverts += 1;
+    this.mana = Math.min(999, this.mana + 22);
+    soundEngine.playDebateWin(res.paradeSize);
+
+    const isEn = getLang() === 'en';
+    const patron = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
+    this.game.spawnSpeechBubble(
+      res.pilgrim,
+      isEn ? `Hit by Oracle! Following ${this.nickname}!` : `被神谕光弹感化！誓死追随 ${patron?.name}！`,
+      'defect'
+    );
+    this.showGameToast(
+      isEn
+        ? `⚡ Direct Hit! Converted rival devotee (+22 Faith · Parade: ${res.paradeSize})`
+        : `⚡ 精准命中！异教信徒当场皈依归队（+22 信仰 · 身后小弟 ${res.paradeSize} 人）`
+    );
+    this.markTutorialAction();
+    this.game.updateLeaderboardAndStats();
+    this.updateGameHUD();
+  }
+
+  // Real-time [E] Context Interaction: Mascots -> Parade Offering -> Street Debate!
+  contextInteract() {
+    if (this.mode !== 'crusade' || !this.avatar.active) return;
+    const isEn = getLang() === 'en';
+
+    // 1. Interact with nearby Mascot Statue (Whale-Chan, Claude-Chan, Buff Liang!)
+    const mascot = this.avatar.nearbyMascot;
+    if (mascot) {
+      const cd = this.avatar.mascotCooldowns.get(mascot.id) || 0;
+      if (cd > 0) {
+        this.showGameToast(
+          isEn
+            ? `✨ ${mascot.nameEn} blessing recharges in ${Math.ceil(cd)}s`
+            : `✨ ${mascot.nameZh} 的赐福冷却中（剩余 ${Math.ceil(cd)} 秒）`
+        );
+        return;
+      }
+      this.avatar.mascotCooldowns.set(mascot.id, 35);
+      this.stats.mascotsBlessed++;
+      soundEngine.playVictoryFanfare();
+
+      if (mascot.id === 'buff-liang') {
+        this.mana = Math.min(999, this.mana + 130);
+        this.avatar.overclockTimer = 20.0;
+        this.avatar.overclockMultiplier = 3.0;
+      } else if (mascot.id === 'claude-chan') {
+        this.mana = Math.min(999, this.mana + 110);
+        this.cooldowns = { 1: 0, 2: 0, 3: 0, 4: 0 };
+      } else {
+        this.mana = Math.min(999, this.mana + 110);
+        this.avatar.overclockTimer = 15.0;
+        this.avatar.overclockMultiplier = 2.0;
+      }
+
+      if (this.game.particles) {
+        this.game.particles.emitConversionBurst(mascot.worldPos, '#fde047');
+      }
+      this.showGameToast(isEn ? mascot.blessEn : mascot.blessZh);
+      this.game.addChronicleEvent(
+        'genesis',
+        isEn
+          ? `✨ ${this.nickname} received the sacred blessing of ${mascot.nameEn}!`
+          : `✨ ${this.nickname} 参拜【${mascot.nameZh}】，获得史诗圣光赐福！`
+      );
+      this.markTutorialAction();
+      this.persistSession();
+      this.updateGameHUD();
+      return;
+    }
+
+    // 2. Offer parade followers if near Patron Shrine
+    if (this.avatar.paradePilgrims.length > 0 && this.avatar.nearPatronShrine) {
+      this.completeParadeOffering();
+      return;
+    }
+
+    // 3. Debate nearest enemy pilgrim
+    if (this.avatar.nearbyEnemy) {
+      const res = this.avatar.debateNearestEnemy();
+      if (res) this.handleBoltConversion(res);
+      return;
+    }
+
+    this.showGameToast(
+      isEn
+        ? '🚶 Walk near Whale-Chan, Claude-Chan, Buff Liang, or any enemy pilgrim to press [E]!'
+        : '🚶 用 WASD 走近鲸鱼娘 / Claude 娘 / 肌肉梁文锋或异教信徒即可按 [E] 实时互动！'
+    );
+  }
+
+  completeParadeOffering() {
+    const count = this.avatar.offerParadeAtPatron();
+    if (count <= 0) return;
+    const bonusMana = count * 28;
+    this.mana = Math.min(999, this.mana + bonusMana);
+    this.stats.paradeOffered += count;
+    const patron = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
+    if (patron) patron.faith += count * 120;
+    soundEngine.playCrownUsurp();
+    this.game.world.triggerAltarMiracle(this.patronVendorId, 1.15);
+
+    const isEn = getLang() === 'en';
+    this.showGameToast(
+      isEn
+        ? `⛪ Parade Offered! ${count} converts bowed at ${patron?.name} (+${bonusMana} Faith!)`
+        : `⛪ 满载献祭！${count} 名收编小弟跪拜【${patron?.name}】，狂赚 +${bonusMana} 信仰！`
+    );
+    this.markTutorialAction();
+    this.persistSession();
+    this.game.updateLeaderboardAndStats();
+    this.updateGameHUD();
+  }
+
+  // ============================================================================
+  // 4 ACTIVE PONTIFF SKILLS [1-4]
+  // ============================================================================
+  castSkill(slot) {
+    if (this.mode !== 'crusade' || (this.phase !== 'playing' && this.phase !== 'endless')) return;
+    const def = SKILLS_DEF.find((s) => s.slot === slot);
+    if (!def) return;
+    const isEn = getLang() === 'en';
+
+    if (this.cooldowns[slot] > 0) {
+      this.showGameToast(isEn ? `⏳ ${def.enName} cooling down (${Math.ceil(this.cooldowns[slot])}s)` : `⏳ ${def.zhName} 冷却中 (${Math.ceil(this.cooldowns[slot])}s)`);
+      return;
+    }
+    if (this.mana < def.cost) {
+      this.showGameToast(isEn ? `🪵 Need ${def.cost} Faith! Strike [LMB / F] to charge!` : `🪵 信仰不足（需 ${def.cost}），左键 / [F] 挥杖敲木鱼充能！`);
+      return;
+    }
+
+    this.mana -= def.cost;
+    this.cooldowns[slot] = def.cooldown;
+    this.stats.skillsCast++;
+    const vendor = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
+    if (!vendor) return;
+
+    if (slot === 1) {
+      soundEngine.playSkillCast(1);
+      soundEngine.playSummon(18);
+      this.game.pilgrimMgr.summonBatch({
+        vendorId: vendor.id,
+        count: 18,
+        archetypeId: 'random',
+        visitorMotto: isEn ? `Long live ${this.nickname}!` : `追随${this.nickname}，护教必胜！`
+      });
+      vendor.faith += 240;
+      this.showGameToast(isEn ? `🙏 +18 faithful believers marched to ${vendor.name}!` : `🙏 18 位新信徒跨桥奔赴【${vendor.name}】圣殿！`);
+    } else if (slot === 2) {
+      const nextModel =
+        vendor.upcomingModels?.[vendor.releaseCount % (vendor.upcomingModels.length || 1)] ||
+        `${vendor.name} Next`;
+      const before = this.game.pilgrimMgr.getFollowerCounts()[vendor.id] || 0;
+      this.game.releaseNewModel(vendor.id, nextModel, 'sota');
+      const after = this.game.pilgrimMgr.getFollowerCounts()[vendor.id] || 0;
+      const gained = Math.max(0, after - before);
+      this.stats.defectorsStolen += gained;
+      this.history.lifetime.totalConverts += gained;
+      this.showGameToast(isEn ? `⚡ SOTA Miracle! ${nextModel} converted ${gained} rivals!` : `⚡ SOTA 发版显圣！【${nextModel}】当场策反 ${gained} 名敌教信徒！`);
+    } else if (slot === 3) {
+      soundEngine.playSkillCast(3);
+      this.game.playJubileeSound();
+      const gained = this.game.pilgrimMgr.triggerPriceJubilee(vendor.id, 0.19);
+      this.game.world.triggerAltarMiracle(vendor.id, 1.35);
+      vendor.faith += 520;
+      this.stats.defectorsStolen += gained;
+      this.history.lifetime.totalConverts += gained;
+      this.showGameToast(isEn ? `💸 Price Slash lured ${gained} devotees to ${vendor.name}!` : `💸 价格屠夫大赦！${gained} 名开发者连夜切路由投奔 ${vendor.name}！`);
+    } else if (slot === 4) {
+      soundEngine.playSkillCast(4);
+      this.shieldTimer = 15.0;
+      this.avatar.setShieldVisual(vendor.id, true);
+      if (this.activeCrisis) {
+        this.resolveCrisisSuccess(true);
+      } else {
+        this.showGameToast(isEn ? `🛡️ 15s Golden H100 Shield raised!` : `🛡️ 15 秒黄金算力护盾已展开！免疫危机且每秒 +8 信仰！`);
+      }
+    }
+
+    if (!this.tutorial.completed) {
+      this.tutorial.skills = Math.min(1, this.tutorial.skills + 1);
+      this.checkTutorialCompletion();
+      this.renderTutorial();
+    }
+    this.persistSession();
+    this.game.updateLeaderboardAndStats();
+    this.updateGameHUD();
+  }
+
+  // ============================================================================
+  // ONBOARDING CEREMONY
   // ============================================================================
   renderOnboarding() {
     const isEn = getLang() === 'en';
-    const set = (id, text) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = text;
-    };
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
 
-    set('onboard-eyebrow', isEn ? 'WELCOME TO THE 310M SILICON CATHEDRAL' : '欢迎踏入百米硅基万神大教堂');
-    set('onboard-title', isEn ? 'Take Your Vow · Claim the SOTA Crown' : '宣誓你的硅基信仰 · 争夺 SOTA 王冠');
+    set('onboard-eyebrow', isEn ? 'FIRST-PERSON 3D SILICON CATHEDRAL' : '沉浸第一视角 · 百米硅基万神大教堂');
+    set('onboard-title', isEn ? 'Take Your Vow · Enter the Cathedral' : '宣誓你的硅基信仰 · 亲身踏入圣城');
     set(
       'onboard-subtitle',
       isEn
-        ? 'Pick your Patron AI (or take a 15s destiny quiz), step onto the plaza as a gilded High Priest, tap the cyber wooden fish, steal rival devotees, and defend against 503 outages!'
-        : '选择你的本命 AI 厂商（或 15 秒测测宿命），化身发光大祭司步入圣城：敲赛博木鱼攒信仰、放神迹抢夺王冠、街头辩经收小弟、化解 503 宕机危机！'
+        ? 'Pick your Patron AI, enter in First-Person (WASD + Space Jump + Mouse Aim + LMB Oracle Bolt), meet Whale-Chan, Claude-Chan & Buff Liang, and claim the SOTA Crown!'
+        : '选择本命 AI 厂商，第一人称踏入百米圣城：WASD 漫游跳跃、左键挥杖发射神谕光弹策反异端、打卡鲸鱼娘 / Claude 娘 / 肌肉战神梁文锋，冲击全教廷第一！'
     );
-    set('tab-onboard-pick', isEn ? '🏛️ Choose Patron Directly' : '🏛️ 直接钦定本命圣殿');
-    set('tab-onboard-quiz', isEn ? '🔮 3-Q AI Destiny Quiz' : '🔮 3 题测测我的硅基宿命');
+    set('tab-onboard-pick', isEn ? '🏛️ Choose Patron' : '🏛️ 直接钦定本命圣殿');
+    set('tab-onboard-quiz', isEn ? '🔮 3-Q Destiny Quiz' : '🔮 3 题测测我的宿命');
     set('onboard-nick-label', isEn ? 'Pontiff Name' : '教宗尊号');
-    set('onboard-all-label', isEn ? 'Or pick any of the 22 shrines:' : '或从全部 22 座圣殿中任选：');
-    set('btn-start-crusade', isEn ? '⛪ Take the Vow & Enter Cathedral' : '⛪ 宣誓就职 · 步入圣城');
-    set('btn-skip-sandbox', isEn ? 'Skip game → Free God-Mode Sandbox' : '跳过引导，直接进入自由上帝沙盒 →');
+    set('onboard-all-label', isEn ? 'Or pick any of 22 shrines:' : '或从全部 22 座圣殿中任选：');
+    set('btn-start-crusade', isEn ? '⚔️ Enter Cathedral (First-Person)' : '⚔️ 宣誓就职 · 第一视角入城');
+    set('btn-skip-sandbox', isEn ? 'Developer Free Sandbox →' : '直接进入开发者自由沙盒 →');
     set('btn-onboard-lang', isEn ? '🌐 中文' : '🌐 EN');
 
     const nickInp = document.getElementById('onboard-nickname');
@@ -446,13 +840,11 @@ export class CrusadeGameController {
 
     document.getElementById('tab-onboard-pick')?.classList.toggle('active', this.quizTab === 'pick');
     document.getElementById('tab-onboard-quiz')?.classList.toggle('active', this.quizTab === 'quiz');
-
     const pickPane = document.getElementById('onboard-pick-pane');
     const quizPane = document.getElementById('onboard-quiz-pane');
     if (pickPane) pickPane.style.display = this.quizTab === 'pick' ? 'block' : 'none';
     if (quizPane) quizPane.style.display = this.quizTab === 'quiz' ? 'block' : 'none';
 
-    // Populate all 22 vendors dropdown
     const sel = document.getElementById('onboard-vendor-select');
     if (sel) {
       sel.innerHTML = '';
@@ -476,9 +868,7 @@ export class CrusadeGameController {
     const counts = this.game.pilgrimMgr.getFollowerCounts();
     grid.innerHTML = '';
 
-    // Featured 8 Inner-Ring Arch-Deities
-    const featured = this.game.data.vendors.filter((v) => v.ring === 'inner');
-    featured.forEach((v) => {
+    this.game.data.vendors.filter((v) => v.ring === 'inner').forEach((v) => {
       const loc = getVendorLocalized(v, lang);
       const card = document.createElement('button');
       card.type = 'button';
@@ -509,8 +899,8 @@ export class CrusadeGameController {
       const v = this.game.data.vendors.find((x) => x.id === this.patronVendorId);
       const title = this.destinedTitle || getPatronTitle(this.patronVendorId, lang);
       selBanner.textContent = lang === 'en'
-        ? `Selected Patron: ${v?.name || ''} · Title: "${title}"`
-        : `已选本命：${v?.name || ''} · 赐封教阶：「${title}」`;
+        ? `Patron: ${v?.name || ''} · Title: "${title}"`
+        : `已选本命：${v?.name || ''} · 赐封尊号：「${title}」`;
     }
   }
 
@@ -519,25 +909,20 @@ export class CrusadeGameController {
     if (!box) return;
     const lang = getLang();
     if (this.quizStep >= DESTINY_QUIZ.length) {
-      // Compute winner
       let bestId = 'deepseek';
       let bestScore = -1;
       Object.entries(this.quizScores).forEach(([id, sc]) => {
-        if (sc > bestScore) {
-          bestScore = sc;
-          bestId = id;
-        }
+        if (sc > bestScore) { bestScore = sc; bestId = id; }
       });
       this.patronVendorId = bestId;
       this.destinedTitle = getPatronTitle(bestId, lang);
       const v = this.game.data.vendors.find((x) => x.id === bestId);
       const loc = getVendorLocalized(v, lang);
-
       box.innerHTML = `
         <div class="quiz-result">
           <div class="qr-tag">${lang === 'en' ? '✨ YOUR DESTINED SILICON PATRON' : '✨ 宿命神谕已揭晓'}</div>
           <div class="qr-vendor" style="color:${v.secondaryColor || v.color}">${v.name} · ${v.currentModel}</div>
-          <div class="qr-title">${lang === 'en' ? 'Ordained Title:' : '获封尊号：'}「${this.destinedTitle}」</div>
+          <div class="qr-title">${lang === 'en' ? 'Title:' : '获封尊号：'}「${this.destinedTitle}」</div>
           <div class="qr-sub">${loc.epithet} · AA ${v.aaIndex} · ${v.pricePerM}</div>
           <button type="button" class="hud-btn" id="btn-quiz-retry">${lang === 'en' ? '↺ Retake Quiz' : '↺ 重新测一次'}</button>
         </div>
@@ -555,10 +940,7 @@ export class CrusadeGameController {
     }
 
     const qObj = DESTINY_QUIZ[this.quizStep][lang];
-    box.innerHTML = `
-      <div class="quiz-question">${qObj.q}</div>
-      <div class="quiz-options"></div>
-    `;
+    box.innerHTML = `<div class="quiz-question">${qObj.q}</div><div class="quiz-options"></div>`;
     const optWrap = box.querySelector('.quiz-options');
     qObj.opts.forEach((opt) => {
       const btn = document.createElement('button');
@@ -577,17 +959,14 @@ export class CrusadeGameController {
     });
   }
 
-  // ============================================================================
-  // START CRUSADE MATCH
-  // ============================================================================
   startCrusadeMatch() {
     const vendor = this.game.data.vendors.find((v) => v.id === this.patronVendorId) || this.game.data.vendors[0];
     this.patronVendorId = vendor.id;
     this.phase = 'playing';
     this.mode = 'crusade';
+    this._matchArchived = false;
 
-    // Reset match state
-    this.mana = 65; // Give generous starter mana so player can cast Skill 1 within 3 taps!
+    this.mana = 65;
     this.combo = 1;
     this.maxCombo = 1;
     this.comboDecayTimer = 0;
@@ -595,8 +974,8 @@ export class CrusadeGameController {
     this.shieldTimer = 0;
     this.cooldowns = { 1: 0, 2: 0, 3: 0, 4: 0 };
     this.clearCrisis();
-    this.nextCrisisTimer = 22;
-    this.rivalAmbushTimer = 38;
+    this.nextCrisisTimer = 24;
+    this.rivalAmbushTimer = 42;
 
     this.stats = {
       woodfishTaps: 0,
@@ -608,278 +987,37 @@ export class CrusadeGameController {
       paradeOffered: 0,
       shrinesVisited: 1,
       bestRank: this.getPatronRank(),
-      crownSeconds: 0
+      crownSeconds: 0,
+      mascotsBlessed: 0
     };
     this.tutorial = { taps: 0, skills: 0, actionDone: false, completed: false };
+    this.avatar.visitedShrines = new Set([vendor.id]);
 
     document.getElementById('onboarding-overlay')?.classList.remove('open');
     document.body.classList.remove('onboarding-active');
     document.body.classList.add('game-mode');
 
-    // Spawn Hero 3D Avatar in front of Patron Shrine & swoop camera over to greet!
-    this.avatar.spawnForPatron(vendor, this.nickname);
-    this.avatar.followCamera = false;
-    this.game.focusOnAltar(vendor.id);
-    // Keep altar focus bar closed in game mode so top center stays clean for Crusade Bar
-    document.getElementById('altar-focus-bar')?.classList.remove('visible');
-
+    // Enter directly into TRUE FIRST-PERSON ACTION VIEW right in front of your Patron Shrine!
+    this.avatar.spawnForPatron(vendor, this.nickname, null, 'firstPerson');
     soundEngine.playCathedralBell();
     this.game.world.triggerAltarMiracle(vendor.id, 1.15);
 
     const isEn = getLang() === 'en';
     this.showGameToast(
       isEn
-        ? `⛪ Ordained for ${vendor.name}! Tap [Space] Wooden Fish & claim #1 before 3:00 ends!`
-        : `⛪ 已宣誓效忠【${vendor.name}】！敲木鱼 [Space] 攒信仰、放技能抢占全教廷第一！`
-    );
-    this.game.addChronicleEvent(
-      'genesis',
-      isEn
-        ? `👑 ${this.nickname} took the vow as Pontiff of ${vendor.name}! Crusade begins!`
-        : `👑 【${this.nickname}】宣誓就任 ${vendor.name} 护教大祭司，3 分钟硅基圣战打响！`
+        ? `⚔️ Click screen to lock mouse look · WASD Move · Space Jump · LMB/F Fire Oracle · E Interact`
+        : `⚔️ 点击画面锁定视角 · WASD 移动 · Space 跳跃 · 左键/F 挥杖发射 · E 互动雕像/辩经`
     );
 
     this.renderSkillButtons();
     this.renderTutorial();
+    this.renderSettingsModalState();
     this.updateGameHUD();
-    this.syncModeToggleButton();
+    this.persistSession();
   }
 
   // ============================================================================
-  // CYBER WOODEN FISH COMBO CLICKER
-  // ============================================================================
-  tapWoodfish(clientX, clientY) {
-    if (this.mode !== 'crusade' || (this.phase !== 'playing' && this.phase !== 'endless')) return;
-
-    this.stats.woodfishTaps++;
-    this.combo = Math.min(30, this.combo + 1);
-    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-    this.comboDecayTimer = 2.6;
-
-    const isCrit = Math.random() < 0.16 || this.combo % 10 === 0;
-    const mult = (1 + Math.min(2.0, (this.combo - 1) * 0.08)) * (this.avatar.overclockTimer > 0 ? 2.0 : 1.0);
-    const gain = Math.round((isCrit ? 15 : 8) * mult);
-    this.mana = Math.min(999, this.mana + gain);
-
-    const vendor = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
-    if (vendor) vendor.faith += gain * 2;
-
-    soundEngine.playWoodfish(this.combo, isCrit);
-    this.avatar.pulseWoodfish();
-
-    // Button pop animation + floating "+Faith" particle text
-    const btn = document.getElementById('btn-woodfish');
-    if (btn) {
-      btn.classList.remove('hit');
-      void btn.offsetWidth;
-      btn.classList.add('hit');
-    }
-    this.spawnFloatingGain(
-      clientX || window.innerWidth * 0.35,
-      clientY || window.innerHeight - 95,
-      isCrit ? `💥 +${gain}` : `+${gain}`,
-      isCrit
-    );
-
-    if (!this.tutorial.completed) {
-      this.tutorial.taps = Math.min(5, this.tutorial.taps + 1);
-      this.checkTutorialCompletion();
-      this.renderTutorial();
-    }
-    this.updateGameHUD();
-  }
-
-  spawnFloatingGain(x, y, text, isCrit = false) {
-    const el = document.createElement('div');
-    el.className = `float-merit ${isCrit ? 'crit' : ''}`;
-    el.textContent = text;
-    el.style.left = `${x + (Math.random() - 0.5) * 34}px`;
-    el.style.top = `${y - 16}px`;
-    document.body.appendChild(el);
-    setTimeout(() => el.remove(), 820);
-  }
-
-  // ============================================================================
-  // 4 ACTIVE PONTIFF SKILLS [1-4]
-  // ============================================================================
-  castSkill(slot) {
-    if (this.mode !== 'crusade' || (this.phase !== 'playing' && this.phase !== 'endless')) return;
-    const def = SKILLS_DEF.find((s) => s.slot === slot);
-    if (!def) return;
-    const isEn = getLang() === 'en';
-
-    if (this.cooldowns[slot] > 0) {
-      this.showGameToast(isEn ? `⏳ ${def.enName} cooling down (${Math.ceil(this.cooldowns[slot])}s)` : `⏳ ${def.zhName} 冷却中 (${Math.ceil(this.cooldowns[slot])}s)`);
-      return;
-    }
-    if (this.mana < def.cost) {
-      this.showGameToast(
-        isEn
-          ? `🪵 Need ${def.cost} Faith! Tap Wooden Fish [Space] to charge!`
-          : `🪵 信仰不足（需 ${def.cost}），快敲木鱼 [Space] 攒信仰！`
-      );
-      return;
-    }
-
-    this.mana -= def.cost;
-    this.cooldowns[slot] = def.cooldown;
-    this.stats.skillsCast++;
-    const vendor = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
-    if (!vendor) return;
-
-    if (slot === 1) {
-      // Rally Flock: summon 18 loyal pilgrims
-      soundEngine.playSkillCast(1);
-      soundEngine.playSummon(18);
-      this.game.pilgrimMgr.summonBatch({
-        vendorId: vendor.id,
-        count: 18,
-        archetypeId: 'random',
-        visitorMotto: isEn ? `Long live Pontiff ${this.nickname}!` : `追随${this.nickname}，护教必胜！`
-      });
-      vendor.faith += 240;
-      this.showGameToast(isEn ? `🙏 +18 faithful believers marched to ${vendor.name}!` : `🙏 18 位虔诚信徒跨桥奔赴【${vendor.name}】圣殿！`);
-      this.game.addChronicleEvent('summon', isEn ? `🙏 ${this.nickname} rallied +18 devotees for ${vendor.name}!` : `🙏 ${this.nickname} 施展【布道招徒】，18 名信徒加入 ${vendor.name}！`);
-    } else if (slot === 2) {
-      // Drop SOTA Miracle!
-      const nextModel =
-        vendor.upcomingModels?.[vendor.releaseCount % (vendor.upcomingModels.length || 1)] ||
-        `${vendor.name} Next`;
-      const before = this.game.pilgrimMgr.getFollowerCounts()[vendor.id] || 0;
-      this.game.releaseNewModel(vendor.id, nextModel, 'sota');
-      const after = this.game.pilgrimMgr.getFollowerCounts()[vendor.id] || 0;
-      const gained = Math.max(0, after - before);
-      this.stats.defectorsStolen += gained;
-      this.showGameToast(
-        isEn
-          ? `⚡ SOTA Miracle! ${nextModel} converted ${gained} rival devotees!`
-          : `⚡ SOTA 发版显圣！【${nextModel}】当场策反 ${gained} 名敌教信徒！`
-      );
-    } else if (slot === 3) {
-      // Price-Slash Jubilee!
-      soundEngine.playSkillCast(3);
-      this.game.playJubileeSound();
-      const gained = this.game.pilgrimMgr.triggerPriceJubilee(vendor.id, 0.19);
-      this.game.world.triggerAltarMiracle(vendor.id, 1.35);
-      vendor.faith += 520;
-      this.stats.defectorsStolen += gained;
-      this.showGameToast(
-        isEn
-          ? `💸 Price Slash! ${gained} thrifty devs switched routers to ${vendor.name}!`
-          : `💸 价格屠夫大赦！全城 ${gained} 名开发者连夜切路由投奔 ${vendor.name}！`
-      );
-      this.game.addChronicleEvent('summon', isEn ? `💸 ${this.nickname} slashed API prices, drawing ${gained} converts!` : `💸 ${this.nickname} 发动【价格屠夫】，吸引 ${gained} 名信徒转投 ${vendor.name}！`);
-    } else if (slot === 4) {
-      // H100 Shield / Instant Crisis Extinguish
-      soundEngine.playSkillCast(4);
-      this.shieldTimer = 15.0;
-      this.avatar.setShieldVisual(vendor.id, true);
-      if (this.activeCrisis) {
-        this.resolveCrisisSuccess(true);
-      } else {
-        this.showGameToast(
-          isEn
-            ? `🛡️ 15s Golden H100 Shield raised! Blocks crises & +8 Faith/sec!`
-            : `🛡️ 15 秒黄金算力护盾已展开！免疫危机且每秒 +8 信仰！`
-        );
-      }
-    }
-
-    if (!this.tutorial.completed) {
-      this.tutorial.skills = Math.min(1, this.tutorial.skills + 1);
-      this.checkTutorialCompletion();
-      this.renderTutorial();
-    }
-    this.game.updateLeaderboardAndStats();
-    this.updateGameHUD();
-  }
-
-  // ============================================================================
-  // AVATAR STREET DEBATE [E] & PARADE ALTAR OFFERING [F]
-  // ============================================================================
-  triggerStreetDebate() {
-    if (this.mode !== 'crusade' || !this.avatar.active) return;
-    const isEn = getLang() === 'en';
-    if (!this.avatar.nearbyEnemy) {
-      this.showGameToast(
-        isEn
-          ? '🚶 Move closer to a rival-sect pilgrim (WASD or click ground) to debate [E]!'
-          : '🚶 用 WASD 或点击广场地面走近异教信徒，即可按 [E] 街头辩经收小弟！'
-      );
-      return;
-    }
-    const res = this.avatar.debateNearestEnemy();
-    if (!res) return;
-
-    this.stats.streetDebatesWon++;
-    this.stats.defectorsStolen++;
-    this.mana = Math.min(999, this.mana + 18);
-    soundEngine.playDebateWin(res.paradeSize);
-
-    const patron = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
-    const quote = isEn
-      ? `Convinced! Following Pontiff ${this.nickname} to ${patron?.name}!`
-      : `辩输了！我服了，跟着${this.nickname}入教 ${patron?.name}！`;
-    this.game.spawnSpeechBubble(res.pilgrim, quote, 'defect');
-
-    this.showGameToast(
-      isEn
-        ? `💬 Debate Won! +1 follower in your parade (${res.paradeSize}) · Walk home to offer [F]!`
-        : `💬 辩经反杀成功！身后小弟 +1（当前 ${res.paradeSize} 人）· 回本命圣殿按 [F] 献祭！`
-    );
-    this.markTutorialAction();
-    this.game.updateLeaderboardAndStats();
-    this.updateGameHUD();
-  }
-
-  triggerOfferOrWalkHome() {
-    if (this.mode !== 'crusade' || !this.avatar.active) return;
-    const isEn = getLang() === 'en';
-    if (this.avatar.paradePilgrims.length > 0 && this.avatar.nearPatronShrine) {
-      this.completeParadeOffering();
-    } else {
-      this.avatar.walkHomeToPatron();
-      this.game.focusOnAltar(this.patronVendorId);
-      document.getElementById('altar-focus-bar')?.classList.remove('visible');
-      this.showGameToast(
-        isEn
-          ? '⛪ Marching back to your Patron Shrine!'
-          : '⛪ 正在带队返回本命圣殿！'
-      );
-      this.markTutorialAction();
-    }
-  }
-
-  completeParadeOffering() {
-    const count = this.avatar.offerParadeAtPatron();
-    if (count <= 0) return;
-    const bonusMana = count * 28;
-    this.mana = Math.min(999, this.mana + bonusMana);
-    this.stats.paradeOffered += count;
-    const patron = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
-    if (patron) patron.faith += count * 120;
-    soundEngine.playCrownUsurp();
-    this.game.world.triggerAltarMiracle(this.patronVendorId, 1.15);
-
-    const isEn = getLang() === 'en';
-    this.showGameToast(
-      isEn
-        ? `⛪ Parade Offered! ${count} converts bowed at ${patron?.name} (+${bonusMana} Faith!)`
-        : `⛪ 满载献祭！${count} 名收编小弟跪拜【${patron?.name}】，狂赚 +${bonusMana} 信仰！`
-    );
-    this.game.addChronicleEvent(
-      'summon',
-      isEn
-        ? `⛪ ${this.nickname} led ${count} street-converted followers into ${patron?.name}!`
-        : `⛪ ${this.nickname} 街头辩经带回 ${count} 名小弟，列队献祭给 ${patron?.name}！`
-    );
-    this.markTutorialAction();
-    this.game.updateLeaderboardAndStats();
-    this.updateGameHUD();
-  }
-
-  // ============================================================================
-  // INTERACTIVE CRISIS QTEs & RIVAL BOSS COUNTER-MOVES
+  // CRISIS QTEs & RIVAL AMBUSH
   // ============================================================================
   spawnCrisis() {
     if (this.activeCrisis) return;
@@ -888,12 +1026,9 @@ export class CrusadeGameController {
 
     if (this.shieldTimer > 0) {
       const isEn = getLang() === 'en';
-      this.showGameToast(
-        isEn
-          ? `🛡️ Golden H100 Shield deflected an incoming 503 crisis on ${vendor.name}!`
-          : `🛡️ 黄金算力护盾成功挡下一次针对【${vendor.name}】的突袭危机！`
-      );
+      this.showGameToast(isEn ? `🛡️ Golden H100 Shield deflected a 503 crisis!` : `🛡️ 黄金算力护盾替你挡下了一次 503 危机！`);
       this.stats.crisesSaved++;
+      this.history.lifetime.totalCrisesSaved++;
       this.mana = Math.min(999, this.mana + 50);
       return;
     }
@@ -907,10 +1042,10 @@ export class CrusadeGameController {
       type,
       vendorId: vendor.id,
       rivalName: rival?.name || 'Rival Lab',
-      timeLeft: 11.5,
-      maxTime: 11.5,
+      timeLeft: 12.5,
+      maxTime: 12.5,
       taps: 0,
-      requiredTaps: type === 'raider' ? 7 : 8
+      requiredTaps: type === 'raider' ? 6 : 7
     };
 
     const colorHex = type === 'outage' ? '#ef4444' : type === 'lobotomy' ? '#a855f7' : '#f97316';
@@ -923,10 +1058,8 @@ export class CrusadeGameController {
   tapCrisisAction() {
     if (!this.activeCrisis) return;
     this.activeCrisis.taps++;
-    const prog = this.activeCrisis.taps / this.activeCrisis.requiredTaps;
-    soundEngine.playRepairTick(prog);
+    soundEngine.playRepairTick(this.activeCrisis.taps / this.activeCrisis.requiredTaps);
     this.markTutorialAction();
-
     if (this.activeCrisis.taps >= this.activeCrisis.requiredTaps) {
       this.resolveCrisisSuccess(false);
     } else {
@@ -941,6 +1074,7 @@ export class CrusadeGameController {
     this.clearCrisis();
 
     this.stats.crisesSaved++;
+    this.history.lifetime.totalCrisesSaved++;
     const bonusMana = viaShield ? 90 : 140;
     this.mana = Math.min(999, this.mana + bonusMana);
     soundEngine.playDebateWin(4);
@@ -948,22 +1082,15 @@ export class CrusadeGameController {
 
     const isEn = getLang() === 'en';
     if (c.type === 'raider') {
-      // Counter-kill converts 10 enemy believers!
       const gained = this.game.pilgrimMgr.triggerPriceJubilee(c.vendorId, 0.08);
       this.stats.defectorsStolen += gained;
-      this.showGameToast(
-        isEn
-          ? `⚔️ Heretic Raider Crushed! Counter-converted ${gained} devotees (+${bonusMana} Faith)!`
-          : `⚔️ 踢馆异端已被辩经反杀！倒戈收编 ${gained} 名信徒（+${bonusMana} 信仰）！`
-      );
+      this.history.lifetime.totalConverts += gained;
+      this.showGameToast(isEn ? `⚔️ Raider Crushed! Flipped ${gained} devotees (+${bonusMana} Faith)` : `⚔️ 踢馆异端已被反杀！倒戈收编 ${gained} 名信徒（+${bonusMana} 信仰）`);
     } else {
       this.game.pilgrimMgr.summonBatch({ vendorId: c.vendorId, count: 8, archetypeId: 'random' });
-      this.showGameToast(
-        isEn
-          ? `✅ Crisis Averted on ${vendor?.name}! +${bonusMana} Faith & +8 grateful believers!`
-          : `✅ 危机抢修成功！【${vendor?.name}】恢复满血，获赏 +${bonusMana} 信仰与 8 名忠实信徒！`
-      );
+      this.showGameToast(isEn ? `✅ ${vendor?.name} Restored! +${bonusMana} Faith & +8 devotees!` : `✅ 危机解除！【${vendor?.name}】满血复活，获赏 +${bonusMana} 信仰！`);
     }
+    this.persistSession();
     this.game.updateLeaderboardAndStats();
     this.updateGameHUD();
   }
@@ -975,18 +1102,10 @@ export class CrusadeGameController {
     this.clearCrisis();
 
     this.stats.crisesFailed++;
-    const refugees = this.game.pilgrimMgr.triggerShrineDisaster(
-      c.vendorId,
-      0.26,
-      c.type === 'lobotomy' ? 'lobotomy' : 'outage'
-    );
+    const refugees = this.game.pilgrimMgr.triggerShrineDisaster(c.vendorId, 0.24, c.type === 'lobotomy' ? 'lobotomy' : 'outage');
     soundEngine.playDisaster();
     const isEn = getLang() === 'en';
-    this.showGameToast(
-      isEn
-        ? `😱 Crisis Unchecked! ${refugees} panicked believers fled ${vendor?.name}!`
-        : `😱 抢修超时！${refugees} 名恐慌信徒从【${vendor?.name}】溃逃出教！`
-    );
+    this.showGameToast(isEn ? `😱 Crisis Unchecked! ${refugees} believers fled ${vendor?.name}!` : `😱 抢修超时！${refugees} 名恐慌信徒从【${vendor?.name}】溃逃！`);
     this.game.updateLeaderboardAndStats();
     this.updateGameHUD();
   }
@@ -1006,34 +1125,32 @@ export class CrusadeGameController {
 
     const copy = {
       outage: {
-        title: isEn ? `🌩️ HTTP 503 OUTAGE ON ${vendor?.name?.toUpperCase()}!` : `🌩️ 紧急危机：${vendor?.name} 突发 503 算力宕机！`,
-        sub: isEn ? 'Reboot the H100 cluster before devotees flee!' : '信徒正在恐慌！狂点抢修重启 H100 集群（或按 4 开护盾）！',
-        btn: isEn ? `🔧 REBOOT H100 [R] (${c.taps}/${c.requiredTaps})` : `🔧 狂点抢修 H100 [R] (${c.taps}/${c.requiredTaps})`
+        title: isEn ? `🌩️ 503 OUTAGE ON ${vendor?.name?.toUpperCase()}!` : `🌩️ ${vendor?.name} 突发 503 算力宕机！`,
+        sub: isEn ? 'Press [R], shoot Oracle Bolts at your shrine, or cast [4] Shield!' : '连按 [R] / 朝圣殿发射光弹 / 按 [4] 开护盾立即抢修！',
+        btn: isEn ? `🔧 REBOOT [R] (${c.taps}/${c.requiredTaps})` : `🔧 抢修 [R] (${c.taps}/${c.requiredTaps})`
       },
       lobotomy: {
-        title: isEn ? `🧪 QUANTIZATION SCANDAL ON ${vendor?.name?.toUpperCase()}!` : `🧪 紧急危机：${vendor?.name} 爆发量化降智谣言！`,
-        sub: isEn ? 'Publish FP16 proof before believers cancel subscriptions!' : '谣言四起！速晒满血精度证明稳住军心（或按 4 开护盾）！',
-        btn: isEn ? `📜 PROVE FULL PRECISION [R] (${c.taps}/${c.requiredTaps})` : `📜 晒满血权重证明 [R] (${c.taps}/${c.requiredTaps})`
+        title: isEn ? `🧪 QUANTIZATION SCANDAL ON ${vendor?.name?.toUpperCase()}!` : `🧪 ${vendor?.name} 爆发量化降智谣言！`,
+        sub: isEn ? 'Press [R] or shoot your shrine to prove FP16 precision!' : '连按 [R] 或朝圣殿发射神谕晒出满血精度证明！',
+        btn: isEn ? `📜 PROVE FP16 [R] (${c.taps}/${c.requiredTaps})` : `📜 晒满血证明 [R] (${c.taps}/${c.requiredTaps})`
       },
       raider: {
-        title: isEn ? `⚔️ ${c.rivalName.toUpperCase()} HERETICS RAIDING YOUR SHRINE!` : `⚔️ 踢馆警报：${c.rivalName} 辩经官杀到门口挖墙脚！`,
-        sub: isEn ? 'Crush them in benchmark debate to flip their squad!' : '连续点击以跑分与体感反杀，把踢馆小队当场策反！',
-        btn: isEn ? `⚔️ DEBATE COUNTER-KILL [R] (${c.taps}/${c.requiredTaps})` : `⚔️ 跑分辩经反杀 [R] (${c.taps}/${c.requiredTaps})`
+        title: isEn ? `⚔️ ${c.rivalName.toUpperCase()} HERETICS RAIDING!` : `⚔️ ${c.rivalName} 辩经官杀到门口踢馆！`,
+        sub: isEn ? 'Press [R] or fire Oracle Bolts to flip their squad!' : '连按 [R] 或挥杖发射光弹当场辩经反杀！',
+        btn: isEn ? `⚔️ COUNTER [R] (${c.taps}/${c.requiredTaps})` : `⚔️ 辩经反杀 [R] (${c.taps}/${c.requiredTaps})`
       }
     }[c.type];
 
     card.querySelector('.cr-title').textContent = copy.title;
     card.querySelector('.cr-sub').textContent = copy.sub;
     card.querySelector('.cr-timer').textContent = `${c.timeLeft.toFixed(1)}s`;
-    const pct = Math.min(100, Math.round((c.taps / c.requiredTaps) * 100));
-    card.querySelector('.cr-bar-fill').style.width = `${pct}%`;
+    card.querySelector('.cr-bar-fill').style.width = `${Math.min(100, Math.round((c.taps / c.requiredTaps) * 100))}%`;
     document.getElementById('btn-crisis-tap').textContent = copy.btn;
-    document.getElementById('btn-crisis-focus').textContent = isEn ? '📍 Locate' : '📍 定位圣殿';
+    document.getElementById('btn-crisis-focus').textContent = isEn ? '⚡ Warp Home [G]' : '⚡ 瞬移回殿 [G]';
     card.classList.add('open');
   }
 
   triggerRivalAmbush() {
-    // Pick a top rival (not player's patron) to launch a competitive SOTA drop!
     const counts = this.game.pilgrimMgr.getFollowerCounts();
     const rivals = this.game.data.vendors
       .filter((v) => v.id !== this.patronVendorId && v.ring === 'inner')
@@ -1045,7 +1162,7 @@ export class CrusadeGameController {
   }
 
   // ============================================================================
-  // TUTORIAL & HUD UPDATES
+  // MINIMALIST GAME HUD + SETTINGS MODAL + HISTORY ARCHIVE
   // ============================================================================
   markTutorialAction() {
     if (!this.tutorial.completed && !this.tutorial.actionDone) {
@@ -1062,11 +1179,8 @@ export class CrusadeGameController {
       this.mana = Math.min(999, this.mana + 150);
       soundEngine.playVictoryFanfare();
       const isEn = getLang() === 'en';
-      this.showGameToast(
-        isEn
-          ? '🎉 Initiation Complete! +150 Bonus Faith! Push your Patron to #1!'
-          : '🎉 教宗启蒙仪式完成！获赠 +150 信仰启动金，全力冲刺全教廷第一！'
-      );
+      this.showGameToast(isEn ? '🎉 Initiation Complete! +150 Faith!' : '🎉 教宗启蒙完成！获赠 +150 信仰启动金！');
+      this.persistSession();
     }
   }
 
@@ -1074,33 +1188,18 @@ export class CrusadeGameController {
     const el = document.getElementById('quest-tracker');
     if (!el) return;
     const isEn = getLang() === 'en';
-    if (this.mode !== 'crusade' || this.phase === 'onboarding') {
+    if (this.mode !== 'crusade' || this.phase === 'onboarding' || this.tutorial.completed) {
       el.style.display = 'none';
       return;
     }
     el.style.display = 'flex';
-    if (this.tutorial.completed) {
-      const rank = this.getPatronRank();
-      const patron = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
-      const goalTxt =
-        rank === 1
-          ? isEn
-            ? `👑 HOLDING #1! Defend ${patron?.name}'s Golden SOTA Crown! · Shrines visited: ${this.avatar.visitedShrines.size}/22`
-            : `👑 已登顶第 #1！死守【${patron?.name}】黄金王冠！· 巡游圣殿 ${this.avatar.visitedShrines.size}/22`
-          : isEn
-            ? `🎯 Objective: Push ${patron?.name} from #${rank} → #1 👑! · Walk center H100 for 2x Buff · Shrines: ${this.avatar.visitedShrines.size}/22`
-            : `🎯 圣战目标：把【${patron?.name}】从 #${rank} 推上第 #1 👑！· 摸中庭 H100 获双倍 Buff · 巡游 ${this.avatar.visitedShrines.size}/22`;
-      el.innerHTML = `<span class="qt-goal">${goalTxt}</span>`;
-      return;
-    }
-
     const s1 = this.tutorial.taps >= 5;
     const s2 = this.tutorial.skills >= 1;
     const s3 = this.tutorial.actionDone;
     el.innerHTML = `
-      <span class="qt-step ${s1 ? 'done' : 'active'}">${s1 ? '✅' : '①'} ${isEn ? `Tap Woodfish [Space] (${this.tutorial.taps}/5)` : `敲木鱼 [Space] (${this.tutorial.taps}/5)`}</span>
-      <span class="qt-step ${s2 ? 'done' : s1 ? 'active' : ''}">${s2 ? '✅' : '②'} ${isEn ? 'Cast Skill [1-4]' : '释放神谕技能 [1-4]'}</span>
-      <span class="qt-step ${s3 ? 'done' : s2 ? 'active' : ''}">${s3 ? '✅' : '③'} ${isEn ? 'Move [WASD/Click] & Debate [E]' : '走动 [WASD/点地] 或辩经 [E]'}</span>
+      <span class="qt-step ${s1 ? 'done' : 'active'}">${s1 ? '✅' : '①'} ${isEn ? `Strike [LMB/F] (${this.tutorial.taps}/5)` : `左键/F 挥杖发射 (${this.tutorial.taps}/5)`}</span>
+      <span class="qt-step ${s2 ? 'done' : s1 ? 'active' : ''}">${s2 ? '✅' : '②'} ${isEn ? 'Cast Skill [1-4]' : '键盘 [1-4] 放神谕'}</span>
+      <span class="qt-step ${s3 ? 'done' : s2 ? 'active' : ''}">${s3 ? '✅' : '③'} ${isEn ? 'WASD Walk + [E] Interact' : 'WASD 漫游 + [E] 互动'}</span>
     `;
   }
 
@@ -1114,6 +1213,59 @@ export class CrusadeGameController {
       const costEl = btn.querySelector('.sk-cost');
       if (nameEl) nameEl.textContent = isEn ? def.enName : def.zhName;
       if (costEl) costEl.textContent = `⚡${def.cost}`;
+    });
+  }
+
+  renderSettingsModalState() {
+    const isEn = getLang() === 'en';
+    const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    set('settings-title', isEn ? '⚙️ Game Settings & Archive' : '⚙️ 游戏设置与历史档案');
+    set('btn-close-settings', isEn ? '✕ Close' : '✕ 关闭');
+    set('set-camera-label', isEn ? 'Camera Perspective [V]' : '游戏视角切换 [V]');
+    set('btn-set-camera', this.avatar.cameraMode === 'firstPerson' ? (isEn ? '👁️ First-Person (FPS)' : '👁️ 第一人称视角') : (isEn ? '🎥 Third-Person Orbit' : '🎥 第三人称自由视角'));
+    set('set-lang-label', isEn ? 'Language' : '界面语言');
+    set('btn-set-lang', isEn ? '🌐 Switch to 中文' : '🌐 Switch to English');
+    set('set-atmo-label', isEn ? 'Cathedral Sky Theme' : '苍穹天色切换');
+    set('btn-set-atmo', document.getElementById('btn-atmosphere')?.textContent || '🌅 Sky');
+    set('set-audio-label', isEn ? 'Sound Effects' : '音效开关');
+    set('btn-set-audio', soundEngine.muted ? (isEn ? '🔇 Muted' : '🔇 已静音') : (isEn ? '🔊 On' : '🔊 开启'));
+    set('set-dev-label', isEn ? 'Developer / God-Mode Sandbox UI (Off by default)' : '开发者上帝沙盒控制台（召唤台/发版台/JSON，默认关闭）');
+    set('btn-set-new-run', isEn ? '🔄 Start New Crusade / Switch Patron' : '🔄 重选教派 / 开启新征程');
+    set('btn-set-clear-save', isEn ? '🗑️ Reset All Saved History' : '🗑️ 清空所有本地存档');
+    set('history-section-title', isEn ? '📜 Persistent Crusade History & Lifetime Stats' : '📜 永久存档 · 历代圣战战绩记录');
+    const chk = document.getElementById('chk-dev-sandbox');
+    if (chk) chk.checked = this.devSandboxEnabled;
+  }
+
+  renderHistoryList() {
+    const sumEl = document.getElementById('history-lifetime-summary');
+    const listEl = document.getElementById('history-matches-list');
+    if (!sumEl || !listEl) return;
+    const isEn = getLang() === 'en';
+    const lt = this.history.lifetime;
+    const explored = new Set([...(lt.allVisitedShrines || []), ...Array.from(this.avatar.visitedShrines)]).size;
+
+    sumEl.innerHTML = isEn
+      ? `<span>🏆 Wins: <strong>${lt.wins}/${lt.totalMatches}</strong></span><span>🔄 Total Converts: <strong>${lt.totalConverts}</strong></span><span>🪵 Strikes: <strong>${lt.totalWoodfish}</strong></span><span>🏛️ Shrines: <strong>${explored}/22</strong></span>`
+      : `<span>🏆 夺冠：<strong>${lt.wins}/${lt.totalMatches}局</strong></span><span>🔄 累计策反：<strong>${lt.totalConverts}人</strong></span><span>🪵 累计敲击：<strong>${lt.totalWoodfish}次</strong></span><span>🏛️ 图鉴：<strong>${explored}/22殿</strong></span>`;
+
+    if (!this.history.matches.length) {
+      listEl.innerHTML = `<div class="hist-empty">${isEn ? 'No completed crusades archived yet. Finish a 3-min match or open Report Card to archive!' : '暂无归档战绩——打完一局 3 分钟圣战或点击「结算战报」即可永久保存历史记录！'}</div>`;
+      return;
+    }
+    listEl.innerHTML = '';
+    this.history.matches.slice(0, 10).forEach((m) => {
+      const row = document.createElement('div');
+      row.className = 'hist-row';
+      row.innerHTML = `
+        <span class="hist-grade">${m.grade}</span>
+        <div class="hist-main">
+          <strong>${m.patronName} · #${m.rank}/22</strong>
+          <small>${m.nickname} · ${m.date}</small>
+        </div>
+        <div class="hist-nums">🙏${m.followers} · 🔄${m.converts}</div>
+      `;
+      listEl.appendChild(row);
     });
   }
 
@@ -1135,28 +1287,25 @@ export class CrusadeGameController {
     const rank = this.getPatronRank();
     if (rank < this.stats.bestRank) this.stats.bestRank = rank;
 
-    // Top Crusade Scoreboard Pill
+    // Minimalist Top-Left Compact Game Pill
     const pDot = document.getElementById('cb-patron-dot');
     if (pDot && patron) pDot.style.background = patron.color;
     const pName = document.getElementById('cb-patron-name');
-    if (pName && patron) pName.textContent = `${patron.name} · ${patron.currentModel}`;
+    if (pName && patron) pName.textContent = `${patron.name}`;
 
     const rankEl = document.getElementById('cb-rank');
     if (rankEl) {
-      rankEl.textContent = rank === 1 ? '👑 #1 / 22' : `#${rank} / 22`;
+      rankEl.textContent = rank === 1 ? '👑 #1' : `#${rank}/22`;
       rankEl.classList.toggle('rank-one', rank === 1);
     }
-
     const followersEl = document.getElementById('cb-followers');
     if (followersEl) followersEl.textContent = `🙏 ${counts[this.patronVendorId] || 0}`;
-
     const manaEl = document.getElementById('cb-mana');
     if (manaEl) manaEl.textContent = `⚡ ${Math.floor(this.mana)}`;
-
     const timerEl = document.getElementById('cb-timer');
     if (timerEl) {
       if (this.phase === 'endless') {
-        timerEl.textContent = isEn ? '♾️ ENDLESS' : '♾️ 无尽模式';
+        timerEl.textContent = '♾️';
       } else {
         const m = Math.floor(Math.max(0, this.timeLeft) / 60);
         const s = Math.floor(Math.max(0, this.timeLeft) % 60);
@@ -1165,75 +1314,88 @@ export class CrusadeGameController {
       }
     }
 
-    const finishBtn = document.getElementById('btn-finish-report');
-    if (finishBtn) finishBtn.textContent = isEn ? '📜 Report Card' : '📜 结算战报';
-    const repickBtn = document.getElementById('btn-repick-patron');
-    if (repickBtn) repickBtn.textContent = isEn ? '🔄 Switch' : '🔄 换教派';
+    // Top-right 3 compact icons
+    const drawerBtn = document.getElementById('btn-open-drawer');
+    if (drawerBtn) drawerBtn.textContent = isEn ? '🏆 Ranks [Tab]' : '🏆 榜单 [Tab]';
+    const repBtn = document.getElementById('btn-open-report-top');
+    if (repBtn) repBtn.textContent = isEn ? '📜 Report' : '📜 战报';
+    const setBtn = document.getElementById('btn-open-settings');
+    if (setBtn) setBtn.textContent = isEn ? '⚙️ Settings' : '⚙️ 设置';
 
-    // Wooden-Fish button combo badge & label
+    // Bottom 5-Slot Hotbar
     const wfLabel = document.getElementById('wf-label');
-    if (wfLabel) wfLabel.textContent = isEn ? 'Tap Woodfish [Space]' : '敲赛博木鱼 [Space]';
+    if (wfLabel) wfLabel.textContent = isEn ? 'Oracle [LMB/F]' : '神谕敲击 [F]';
     const wfCombo = document.getElementById('wf-combo');
     if (wfCombo) {
-      const ocTag = this.avatar.overclockTimer > 0 ? ' ⚡2X' : '';
-      wfCombo.textContent = this.combo > 1 ? `🔥 x${(1 + Math.min(2.0, (this.combo - 1) * 0.08)).toFixed(1)}${ocTag}` : ocTag || (isEn ? '+Faith' : '+信仰功德');
+      const ocTag = this.avatar.overclockTimer > 0 ? ` ⚡${this.avatar.overclockMultiplier}X` : '';
+      wfCombo.textContent = this.combo > 1 ? `🔥x${(1 + Math.min(2.0, (this.combo - 1) * 0.08)).toFixed(1)}${ocTag}` : ocTag || (isEn ? '+Faith' : '+功德');
     }
 
-    // Skill buttons ready/cooldown state
     SKILLS_DEF.forEach((def) => {
       const btn = document.querySelector(`[data-skill-slot="${def.slot}"]`);
       if (!btn) return;
       const cd = this.cooldowns[def.slot];
-      const canCast = cd <= 0 && this.mana >= def.cost;
-      btn.classList.toggle('ready', canCast);
+      btn.classList.toggle('ready', cd <= 0 && this.mana >= def.cost);
       btn.classList.toggle('on-cd', cd > 0);
       const cdEl = btn.querySelector('.sk-cd');
       if (cdEl) cdEl.textContent = cd > 0 ? `${Math.ceil(cd)}s` : `[${def.key}]`;
     });
 
-    // Avatar Street Action buttons
-    const debateBtn = document.getElementById('btn-av-debate');
-    if (debateBtn) {
-      const hasEnemy = Boolean(this.avatar.nearbyEnemy);
-      debateBtn.classList.toggle('highlight', hasEnemy);
-      debateBtn.textContent = hasEnemy
-        ? isEn
-          ? '💬 Debate Now! [E]'
-          : '💬 立即辩经收徒! [E]'
-        : isEn
-          ? '💬 Debate [E]'
-          : '💬 辩经收徒 [E]';
+    // Live Contextual Reticle Prompt (Real-time 3D Interaction!)
+    const ctxEl = document.getElementById('fp-context-prompt');
+    if (ctxEl) {
+      const ac = this.avatar.aimContext;
+      if (ac?.kind === 'mascot') {
+        ctxEl.textContent = isEn
+          ? `[E] Receive Blessing from ${ac.target.nameEn}`
+          : `[E] 参拜 ${ac.target.nameZh} 领取专属神光赐福！`;
+        ctxEl.classList.add('show');
+      } else if (ac?.kind === 'offer') {
+        ctxEl.textContent = isEn
+          ? `[E] Offer ${ac.count} Converted Followers at Altar!`
+          : `[E] 带领 ${ac.count} 名收编小弟向本命圣殿集体献祭！`;
+        ctxEl.classList.add('show');
+      } else if (ac?.kind === 'enemy') {
+        const ev = this.game.data.vendors.find((v) => v.id === ac.pilgrim.vendorId);
+        ctxEl.textContent = isEn
+          ? `[E] / [LMB] Debate & Convert ${ev?.name || ''} Devotee`
+          : `[E] / [左键] 辩经策反【${ev?.name || ''}】信徒归队`;
+        ctxEl.classList.add('show');
+      } else {
+        ctxEl.classList.remove('show');
+      }
     }
 
-    const offerBtn = document.getElementById('btn-av-offer');
-    if (offerBtn) {
-      const pCount = this.avatar.paradePilgrims.length;
-      const canOffer = pCount > 0 && this.avatar.nearPatronShrine;
-      offerBtn.classList.toggle('highlight', canOffer);
-      offerBtn.textContent = canOffer
-        ? isEn
-          ? `⛪ Offer +${pCount}! [F]`
-          : `⛪ 献祭 ${pCount} 小弟! [F]`
-        : pCount > 0
-          ? isEn
-            ? `⛪ Home (${pCount}) [F]`
-            : `⛪ 带 ${pCount} 人回殿 [F]`
-          : isEn
-            ? '⛪ Patron Home [F]'
-            : '⛪ 回到本命殿 [F]';
+    // Subtle Control / Pointer-Lock Hint Pill
+    const lockPill = document.getElementById('fp-lock-pill');
+    if (lockPill) {
+      if (this.avatar.cameraMode === 'firstPerson' && !this.avatar.pointerLocked) {
+        lockPill.textContent = isEn
+          ? '🎯 Click 3D View for Mouse Look · WASD Move · Shift Sprint · Space Jump · V Switch View · ESC Unlock'
+          : '🎯 点击画面锁定鼠标瞄准 · WASD 移动 · Shift 冲刺 · Space 跳跃 · 左键/F 发射光弹 · V 切视角';
+        lockPill.style.display = 'inline-block';
+      } else if (this.avatar.cameraMode === 'firstPerson' && this.avatar.pointerLocked) {
+        lockPill.textContent = isEn
+          ? 'WASD Move · Space Jump · LMB/F Fire Oracle · E Interact · 1-4 Skills · V 3rd-Person · ESC Unlock'
+          : 'WASD 移动 · Space 跳 · 左键/F 发射神谕 · E 互动 · 1-4 技能 · V 切第三人称 · ESC 解锁鼠标';
+        lockPill.style.display = 'inline-block';
+      } else {
+        lockPill.textContent = isEn
+          ? 'Third-Person View · WASD / Click Ground · Press [V] for First-Person Action!'
+          : '第三人称自由视角 · WASD / 点地移动 · 按 [V] 切回第一人称动作视角';
+        lockPill.style.display = 'inline-block';
+      }
     }
+  }
 
-    const followBtn = document.getElementById('btn-av-follow');
-    if (followBtn) {
-      followBtn.classList.toggle('active', this.avatar.followCamera);
-      followBtn.textContent = this.avatar.followCamera
-        ? isEn
-          ? '🎥 Follow: ON'
-          : '🎥 视角跟随: 开'
-        : isEn
-          ? '🎥 Follow: OFF'
-          : '🎥 视角跟随: 关';
-    }
+  spawnFloatingGain(x, y, text, isCrit = false) {
+    const el = document.createElement('div');
+    el.className = `float-merit ${isCrit ? 'crit' : ''}`;
+    el.textContent = text;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 760);
   }
 
   showGameToast(text) {
@@ -1242,7 +1404,7 @@ export class CrusadeGameController {
     el.textContent = text;
     el.classList.add('show');
     if (this.toastTimeout) clearTimeout(this.toastTimeout);
-    this.toastTimeout = setTimeout(() => el.classList.remove('show'), 3800);
+    this.toastTimeout = setTimeout(() => el.classList.remove('show'), 3600);
   }
 
   // ============================================================================
@@ -1252,10 +1414,8 @@ export class CrusadeGameController {
     if (this.mode !== 'crusade') return;
     if (this.phase !== 'playing' && this.phase !== 'endless') return;
 
-    // Passive faith income (2.5/s base + 8/s while shield active)
     this.mana = Math.min(999, this.mana + (this.shieldTimer > 0 ? 10.5 : 2.5) * dt);
 
-    // Combo decay
     if (this.combo > 1) {
       this.comboDecayTimer -= dt;
       if (this.comboDecayTimer <= 0) {
@@ -1264,7 +1424,6 @@ export class CrusadeGameController {
       }
     }
 
-    // Skill cooldowns & Shield timer
     for (let s = 1; s <= 4; s++) {
       if (this.cooldowns[s] > 0) this.cooldowns[s] = Math.max(0, this.cooldowns[s] - dt);
     }
@@ -1273,35 +1432,27 @@ export class CrusadeGameController {
       if (this.shieldTimer <= 0) this.avatar.setShieldVisual(this.patronVendorId, false);
     }
 
-    // Track #1 crown time
-    if (this.getPatronRank() === 1) {
-      this.stats.crownSeconds += dt;
-    }
+    if (this.getPatronRank() === 1) this.stats.crownSeconds += dt;
 
-    // Active Crisis countdown
     if (this.activeCrisis) {
       this.activeCrisis.timeLeft -= dt;
       const timerNode = document.querySelector('#crisis-alert-card .cr-timer');
       if (timerNode) timerNode.textContent = `${Math.max(0, this.activeCrisis.timeLeft).toFixed(1)}s`;
-      if (this.activeCrisis.timeLeft <= 0) {
-        this.resolveCrisisFailure();
-      }
+      if (this.activeCrisis.timeLeft <= 0) this.resolveCrisisFailure();
     } else {
       this.nextCrisisTimer -= dt;
       if (this.nextCrisisTimer <= 0) {
-        this.nextCrisisTimer = 24 + Math.random() * 10;
+        this.nextCrisisTimer = 26 + Math.random() * 12;
         this.spawnCrisis();
       }
     }
 
-    // Rival SOTA Ambush keeps the leaderboard dynamic & tense!
     this.rivalAmbushTimer -= dt;
     if (this.rivalAmbushTimer <= 0) {
-      this.rivalAmbushTimer = 34 + Math.random() * 14;
+      this.rivalAmbushTimer = 38 + Math.random() * 14;
       this.triggerRivalAmbush();
     }
 
-    // Match timer (3-minute Crusade)
     if (this.phase === 'playing') {
       this.timeLeft -= dt;
       if (this.timeLeft <= 0) {
@@ -1313,17 +1464,22 @@ export class CrusadeGameController {
 
     this.stats.shrinesVisited = this.avatar.visitedShrines.size;
 
-    // Periodic HUD refresh (5x/sec is plenty smooth & zero DOM churn)
-    this._hudTick = (this._hudTick || 0) + dt;
-    if (this._hudTick >= 0.2) {
+    // Auto-save every 3 seconds so page refresh NEVER loses progress!
+    this._saveTimer += dt;
+    if (this._saveTimer >= 3.0) {
+      this._saveTimer = 0;
+      this.persistSession();
+    }
+
+    this._hudTick += dt;
+    if (this._hudTick >= 0.16) {
       this._hudTick = 0;
       this.updateGameHUD();
-      if (this.tutorial.completed) this.renderTutorial();
     }
   }
 
   // ============================================================================
-  // END-OF-MATCH HIGH-DPI SHAREABLE PNG CRUSADE REPORT CARD
+  // SHAREABLE HIGH-DPI PNG REPORT CARD
   // ============================================================================
   computeReportGrade(rank) {
     const isEn = getLang() === 'en';
@@ -1332,6 +1488,7 @@ export class CrusadeGameController {
       this.stats.defectorsStolen * 8 +
       this.stats.crisesSaved * 140 +
       this.stats.woodfishTaps * 3 +
+      this.stats.mascotsBlessed * 90 +
       Math.round(this.stats.crownSeconds * 4);
 
     if (rank === 1 && score >= 1400) {
@@ -1340,8 +1497,8 @@ export class CrusadeGameController {
         color: '#fde047',
         rankTitle: isEn ? 'SINGULARITY PONTIFF' : '奇点大教宗',
         verdict: isEn
-          ? 'The 310m Cathedral trembles at your wooden fish! Rival labs are frantically rewriting their roadmaps.'
-          : '全城 22 座圣殿匍匐在你的木鱼声下，竞品连夜召开紧急发布会试图挽回颜面！'
+          ? 'The 310m Cathedral trembles at your scepter! Rival labs are rewriting their roadmaps.'
+          : '全城 22 座圣殿匍匐在你的权杖之下，竞品连夜召开紧急发布会！'
       };
     }
     if (rank <= 2 || score >= 1000) {
@@ -1350,8 +1507,8 @@ export class CrusadeGameController {
         color: '#fbbf24',
         rankTitle: isEn ? 'ARCH-CARDINAL OF SOTA' : 'SOTA 护教枢机主教',
         verdict: isEn
-          ? 'Masterful miracles and fearless outage fire-fighting! OpenRouter traffic bends to your will.'
-          : '发版神迹与抢修手速皆为当世一绝，OpenRouter 路由为你自动改道！'
+          ? 'Masterful miracles and fearless crisis fighting! OpenRouter traffic bends to your will.'
+          : '发版神迹与第一人称精准策反皆为当世一绝，OpenRouter 路由为你自动改道！'
       };
     }
     if (rank <= 5 || score >= 650) {
@@ -1360,8 +1517,8 @@ export class CrusadeGameController {
         color: '#38bdf8',
         rankTitle: isEn ? 'HIGH INQUISITOR' : '炼丹护法大祭司',
         verdict: isEn
-          ? 'A formidable defender of the faith—just one more SOTA drop away from stealing the Golden Crown!'
-          : '稳守本命圣殿、辩经收徒有声有色，距离抢下黄金王冠只差临门一脚！'
+          ? 'Formidable defender of the faith—one more SOTA drop away from the Golden Crown!'
+          : '稳守本命圣殿、街头辩经收徒有声有色，距离黄金王冠只差临门一脚！'
       };
     }
     return {
@@ -1369,14 +1526,17 @@ export class CrusadeGameController {
       color: '#c084fc',
       rankTitle: isEn ? 'DEVOUT TOKEN ASCETIC' : '虔诚赛博苦行僧',
       verdict: isEn
-        ? 'Your devotion shines even through HTTP 503 storms. Tap harder and summon the flock next crusade!'
-        : '纵使 503 风暴不断，你依然坚守信仰！下局狂敲木鱼连放大招，必能逆袭封神！'
+        ? 'Your devotion shines through HTTP 503 storms! Visit Buff Liang next crusade for 3x power!'
+        : '纵使 503 风暴不断你依然坚守信仰！下局记得去找肌肉梁文锋领三倍神光！'
     };
   }
 
   finishMatchAndOpenReport() {
+    this.avatar.exitPointerLock();
     this.phase = 'finished';
     this.clearCrisis();
+    this.archiveCurrentMatch();
+    this.persistSession();
     soundEngine.playVictoryFanfare();
     this.renderReportCardModal();
     document.getElementById('report-modal-backdrop')?.classList.add('open');
@@ -1384,17 +1544,12 @@ export class CrusadeGameController {
 
   renderReportCardModal() {
     const isEn = getLang() === 'en';
-    const dataUrl = this.generateReportCardDataURL();
-    this._latestReportDataUrl = dataUrl;
-
+    this._latestReportDataUrl = this.generateReportCardDataURL();
     const img = document.getElementById('report-preview-img');
-    if (img) img.src = dataUrl;
+    if (img) img.src = this._latestReportDataUrl;
 
-    const set = (id, txt) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = txt;
-    };
-    set('report-modal-title', isEn ? '🏆 Silicon Crusade Certificate' : '🏆 硅基朝圣护教战报卡');
+    const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    set('report-modal-title', isEn ? '🏆 Silicon Crusade Certificate' : '🏆 硅基朝圣护教战报卡（已永久存档）');
     set('btn-report-download', isEn ? '💾 Save PNG Poster' : '💾 保存高清 PNG 战报');
     set('btn-report-copy', isEn ? '📋 Copy Share Text' : '📋 复制装杯战绩文案');
     set('btn-report-replay', isEn ? '🔄 New Crusade' : '🔄 重选教派再来一局');
@@ -1420,7 +1575,6 @@ export class CrusadeGameController {
     const evalRes = this.computeReportGrade(finalRank);
     const patronTitle = this.destinedTitle || getPatronTitle(vendor.id, lang);
 
-    // 1. Luxury obsidian-indigo vertical gradient backdrop
     const bg = ctx.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, '#070914');
     bg.addColorStop(0.5, '#121024');
@@ -1428,7 +1582,6 @@ export class CrusadeGameController {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle radial patron aura behind emblem
     const aura = ctx.createRadialGradient(W / 2, 260, 20, W / 2, 260, 380);
     aura.addColorStop(0, `${vendor.color}44`);
     aura.addColorStop(0.55, `${vendor.color}14`);
@@ -1436,7 +1589,6 @@ export class CrusadeGameController {
     ctx.fillStyle = aura;
     ctx.fillRect(0, 0, W, H);
 
-    // 2. Double imperial gold cathedral border
     ctx.strokeStyle = 'rgba(232, 199, 123, 0.58)';
     ctx.lineWidth = 3;
     ctx.strokeRect(28, 28, W - 56, H - 56);
@@ -1444,37 +1596,11 @@ export class CrusadeGameController {
     ctx.lineWidth = 1.5;
     ctx.strokeRect(42, 42, W - 84, H - 84);
 
-    // Corner gold diamonds
-    [
-      [42, 42],
-      [W - 42, 42],
-      [42, H - 42],
-      [W - 42, H - 42]
-    ].forEach(([cx, cy]) => {
-      ctx.fillStyle = '#e8c77b';
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 8);
-      ctx.lineTo(cx + 8, cy);
-      ctx.lineTo(cx, cy + 8);
-      ctx.lineTo(cx - 8, cy);
-      ctx.closePath();
-      ctx.fill();
-    });
-
-    // 3. Header
     ctx.textAlign = 'center';
     ctx.fillStyle = '#e8c77b';
     ctx.font = '700 22px Georgia, "Songti SC", serif';
-    ctx.fillText(
-      isEn ? 'PANTHEON OF MODELS · SILICON CATHEDRAL' : '万模朝宗 · 硅基万神大教堂 圣战证书',
-      W / 2,
-      96
-    );
+    ctx.fillText(isEn ? 'PANTHEON OF MODELS · SILICON CATHEDRAL' : '万模朝宗 · 硅基万神大教堂 圣战证书', W / 2, 96);
 
-    ctx.fillStyle = 'rgba(232, 199, 123, 0.55)';
-    ctx.fillRect(W / 2 - 140, 114, 280, 1.5);
-
-    // 4. Grade Seal Emblem
     ctx.save();
     ctx.translate(W / 2, 232);
     ctx.beginPath();
@@ -1484,13 +1610,6 @@ export class CrusadeGameController {
     ctx.lineWidth = 4;
     ctx.strokeStyle = evalRes.color;
     ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(0, 0, 68, 0, Math.PI * 2);
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.stroke();
-
     ctx.fillStyle = evalRes.color;
     ctx.font = '900 74px Georgia, serif';
     ctx.textBaseline = 'middle';
@@ -1502,7 +1621,6 @@ export class CrusadeGameController {
     ctx.font = '800 28px "PingFang SC", -apple-system, sans-serif';
     ctx.fillText(evalRes.rankTitle, W / 2, 356);
 
-    // 5. Pontiff Name + Patron Shrine Box
     ctx.fillStyle = '#f8fafc';
     ctx.font = '800 42px "PingFang SC", "Songti SC", sans-serif';
     ctx.fillText(this.nickname, W / 2, 422);
@@ -1511,7 +1629,6 @@ export class CrusadeGameController {
     ctx.font = '600 22px "PingFang SC", sans-serif';
     ctx.fillText(`「${patronTitle}」`, W / 2, 462);
 
-    // Patron Card Panel
     const cardX = 80;
     const cardY = 496;
     const cardW = W - 160;
@@ -1530,57 +1647,32 @@ export class CrusadeGameController {
 
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '600 20px "PingFang SC", sans-serif';
-    ctx.fillText(
-      `${loc.shrineTitle}  |  AA Index: ${vendor.aaIndex}  |  ${isEn ? 'Final Rank' : '最终排名'}: #${finalRank} / 22`,
-      W / 2,
-      cardY + 96
-    );
+    ctx.fillText(`${loc.shrineTitle}  |  AA Index: ${vendor.aaIndex}  |  ${isEn ? 'Final Rank' : '最终排名'}: #${finalRank} / 22`, W / 2, cardY + 96);
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = '500 17px "PingFang SC", sans-serif';
     ctx.fillText(
       isEn
-        ? `Peak Rank: #${this.stats.bestRank}  ·  Shrines Explored: ${this.avatar.visitedShrines.size}/22`
-        : `最高冲至第 #${this.stats.bestRank} 名  ·  圣城巡游探索：${this.avatar.visitedShrines.size} / 22 座圣殿`,
+        ? `Peak: #${this.stats.bestRank}  ·  Shrines: ${this.avatar.visitedShrines.size}/22  ·  Mascot Blessings: ${this.stats.mascotsBlessed}`
+        : `最高第 #${this.stats.bestRank} 名  ·  巡游探索：${this.avatar.visitedShrines.size}/22 殿  ·  雕像赐福：${this.stats.mascotsBlessed} 次`,
       W / 2,
       cardY + 126
     );
 
-    // 6. 4 Stat Tiles (2x2 grid)
     const tiles = [
-      {
-        label: isEn ? 'FINAL DEVOTEES' : '本命最终信徒',
-        value: `🙏 ${finalFollowers}`,
-        sub: isEn ? `Crown held ${Math.round(this.stats.crownSeconds)}s` : `执掌王冠 ${Math.round(this.stats.crownSeconds)} 秒`
-      },
-      {
-        label: isEn ? 'HERETICS CONVERTED' : '策反敌教异端',
-        value: `🔄 ${this.stats.defectorsStolen}`,
-        sub: isEn ? `Street debates: ${this.stats.streetDebatesWon}` : `街头辩经胜场：${this.stats.streetDebatesWon}`
-      },
-      {
-        label: isEn ? 'CRISES DEFENDED' : '成功化解危机',
-        value: `🛡️ ${this.stats.crisesSaved}`,
-        sub: isEn ? `Skills cast: ${this.stats.skillsCast}` : `施展神谕技能：${this.stats.skillsCast} 次`
-      },
-      {
-        label: isEn ? 'WOODFISH MERIT' : '赛博木鱼连击',
-        value: `🪵 ${this.stats.woodfishTaps}`,
-        sub: isEn ? `Max Combo: ${this.maxCombo}x` : `最高连击：${this.maxCombo} Combo`
-      }
+      { label: isEn ? 'FINAL DEVOTEES' : '本命最终信徒', value: `🙏 ${finalFollowers}`, sub: isEn ? `Crown held ${Math.round(this.stats.crownSeconds)}s` : `执掌王冠 ${Math.round(this.stats.crownSeconds)} 秒` },
+      { label: isEn ? 'HERETICS CONVERTED' : '策反敌教异端', value: `🔄 ${this.stats.defectorsStolen}`, sub: isEn ? `Oracle hits: ${this.stats.streetDebatesWon}` : `精准光弹/辩经：${this.stats.streetDebatesWon}` },
+      { label: isEn ? 'CRISES DEFENDED' : '成功化解危机', value: `🛡️ ${this.stats.crisesSaved}`, sub: isEn ? `Skills cast: ${this.stats.skillsCast}` : `施展神谕技能：${this.stats.skillsCast} 次` },
+      { label: isEn ? 'SCEPTER STRIKES' : '权杖木鱼敲击', value: `🪵 ${this.stats.woodfishTaps}`, sub: isEn ? `Max Combo: ${this.maxCombo}x` : `最高连击：${this.maxCombo} Combo` }
     ];
 
     const gap = 22;
     const tW = (cardW - gap) / 2;
     const tH = 128;
     const startY = 670;
-
     tiles.forEach((tile, idx) => {
-      const col = idx % 2;
-      const row = Math.floor(idx / 2);
-      const tx = cardX + col * (tW + gap);
-      const ty = startY + row * (tH + gap);
-
+      const tx = cardX + (idx % 2) * (tW + gap);
+      const ty = startY + Math.floor(idx / 2) * (tH + gap);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
       ctx.strokeStyle = 'rgba(232, 199, 123, 0.25)';
       ctx.lineWidth = 1.5;
@@ -1589,21 +1681,17 @@ export class CrusadeGameController {
       ctx.fill();
       ctx.stroke();
 
-      ctx.textAlign = 'center';
       ctx.fillStyle = '#9ca3af';
       ctx.font = '700 15px -apple-system, sans-serif';
       ctx.fillText(tile.label, tx + tW / 2, ty + 32);
-
       ctx.fillStyle = '#fef3c7';
       ctx.font = '800 38px -apple-system, "PingFang SC", sans-serif';
       ctx.fillText(tile.value, tx + tW / 2, ty + 82);
-
       ctx.fillStyle = '#94a3b8';
       ctx.font = '500 15px "PingFang SC", sans-serif';
       ctx.fillText(tile.sub, tx + tW / 2, ty + 110);
     });
 
-    // 7. Satirical Verdict Quote Box
     const qY = 964;
     ctx.fillStyle = 'rgba(232, 199, 123, 0.08)';
     ctx.strokeStyle = 'rgba(232, 199, 123, 0.35)';
@@ -1617,7 +1705,6 @@ export class CrusadeGameController {
     ctx.font = '600 18.5px "PingFang SC", Georgia, serif';
     this._wrapText(ctx, `“${evalRes.verdict}”`, W / 2, qY + 46, cardW - 56, 32);
 
-    // 8. Footer signature
     ctx.fillStyle = 'rgba(232, 199, 123, 0.72)';
     ctx.font = '700 18px -apple-system, sans-serif';
     ctx.fillText('https://zhaozachs.com  ·  Pantheon of Models 3D', W / 2, H - 72);
@@ -1656,11 +1743,11 @@ export class CrusadeGameController {
     const rank = this.getPatronRank();
     const evalRes = this.computeReportGrade(rank);
     const msg = isEn
-      ? `⛪ I led ${vendor?.name} (${vendor?.currentModel}) to Rank #${rank}/22 in Pantheon of Models! Grade: ${evalRes.grade} (${evalRes.rankTitle}) · Converted ${this.stats.defectorsStolen} heretics · Tapped woodfish ${this.stats.woodfishTaps}x. Play: https://zhaozachs.com`
-      : `⛪ 我在《万模朝宗·硅基万神大教堂》中率领【${vendor?.name} · ${vendor?.currentModel}】冲到全城第 #${rank}/22 名！评级 ${evalRes.grade}（${evalRes.rankTitle}），策反 ${this.stats.defectorsStolen} 名敌教异端，敲爆木鱼 ${this.stats.woodfishTaps} 次！来战：https://zhaozachs.com`;
+      ? `⛪ I led ${vendor?.name} (${vendor?.currentModel}) to #${rank}/22 in Pantheon of Models 3D (First-Person)! Grade ${evalRes.grade} · Converted ${this.stats.defectorsStolen} heretics. Play: https://zhaozachs.com`
+      : `⛪ 我第一人称踏入《万模朝宗·硅基万神大教堂》，率领【${vendor?.name}】冲到全城第 #${rank}/22 名（评级 ${evalRes.grade}），策反 ${this.stats.defectorsStolen} 名敌教异端！来战：https://zhaozachs.com`;
     try {
       await navigator.clipboard.writeText(msg);
-      this.showGameToast(isEn ? '📋 Share text copied to clipboard!' : '📋 战绩文案已复制，快去群里/朋友圈炫耀！');
+      this.showGameToast(isEn ? '📋 Share text copied!' : '📋 战绩文案已复制！');
     } catch (e) {
       this.showGameToast(msg);
     }

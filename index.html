@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>万模朝宗 · 硅基万神大教堂 | Pantheon of Models</title>
-  <link rel="stylesheet" href="./css/style.css?v=4.0.0" />
+  <link rel="stylesheet" href="./css/style.css?v=5.0.0" />
   <script type="importmap">
     {
       "imports": {
@@ -65,76 +65,82 @@
       <div class="m-sub"></div>
     </div>
 
-    <!-- Crusade Mode Top Scoreboard + Micro-Tutorial + Crisis QTE + Toast -->
-    <div id="crusade-top-stack">
-      <div class="panel" id="crusade-bar">
-        <div class="cb-patron">
-          <span class="cb-dot" id="cb-patron-dot"></span>
-          <span class="cb-name" id="cb-patron-name">DeepSeek</span>
-        </div>
-        <span class="cb-pill" id="cb-rank">#1 / 22</span>
+    <!-- Minimalist First-Person / Action Game HUD (Zero Demo Clutter!) -->
+    <div id="game-hud-minimal">
+      <!-- Top-Left Compact Patron Status Capsule -->
+      <div class="panel" id="game-topleft">
+        <span class="cb-dot" id="cb-patron-dot"></span>
+        <span class="cb-name" id="cb-patron-name">DeepSeek</span>
+        <span class="cb-pill" id="cb-rank">#1/22</span>
         <span class="cb-pill" id="cb-followers">🙏 0</span>
         <span class="cb-pill cb-mana" id="cb-mana">⚡ 65</span>
         <span class="cb-pill cb-timer" id="cb-timer">⏱ 03:00</span>
-        <button type="button" class="hud-btn" id="btn-finish-report">📜 结算战报</button>
-        <button type="button" class="hud-btn" id="btn-repick-patron">🔄 换教派</button>
       </div>
+
+      <!-- Top-Right 3 Clean Icon Pills -->
+      <div id="game-topright">
+        <button type="button" class="hud-btn minimal-pill" id="btn-open-drawer">🏆 榜单 [Tab]</button>
+        <button type="button" class="hud-btn minimal-pill" id="btn-open-report-top">📜 战报</button>
+        <button type="button" class="hud-btn minimal-pill" id="btn-open-settings">⚙️ 设置</button>
+      </div>
+
+      <!-- Non-blocking Micro-Tutorial (auto-hides once complete!) -->
       <div class="panel" id="quest-tracker"></div>
-    </div>
 
-    <div class="panel" id="crisis-alert-card">
-      <div class="cr-head">
-        <span class="cr-title">🌩️ CRISIS</span>
-        <span class="cr-timer">11.0s</span>
-      </div>
-      <div class="cr-sub"></div>
-      <div class="cr-bar-track"><div class="cr-bar-fill"></div></div>
-      <div class="cr-actions">
-        <button type="button" class="cta-btn cta-crisis" id="btn-crisis-tap">🔧 抢修 [R]</button>
-        <button type="button" class="hud-btn" id="btn-crisis-focus">📍 定位圣殿</button>
-      </div>
-    </div>
+      <!-- Center First-Person Golden Reticle + Real-Time Contextual Prompt -->
+      <div id="fp-reticle" aria-hidden="true"><span></span></div>
+      <div id="fp-context-prompt"></div>
 
-    <div id="game-toast"></div>
-
-    <!-- Crusade Mode Bottom Action Bar (Replaces Sandbox Docks in Game Mode) -->
-    <div id="crusade-action-dock">
-      <div class="panel crusade-dock-inner">
-        <button type="button" id="btn-woodfish">
-          <span class="wf-icon">🪵</span>
-          <span class="wf-copy">
-            <strong id="wf-label">敲赛博木鱼 [Space]</strong>
-            <small id="wf-combo">+信仰功德</small>
-          </span>
-        </button>
-
-        <div class="crusade-skills">
-          <button type="button" class="skill-btn" data-skill-slot="1">
-            <span class="sk-top"><span>🙏</span><span class="sk-cd">[1]</span></span>
-            <span class="sk-name">布道招徒</span>
-            <span class="sk-cost">⚡45</span>
-          </button>
-          <button type="button" class="skill-btn" data-skill-slot="2">
-            <span class="sk-top"><span>⚡</span><span class="sk-cd">[2]</span></span>
-            <span class="sk-name">发版SOTA</span>
-            <span class="sk-cost">⚡110</span>
-          </button>
-          <button type="button" class="skill-btn" data-skill-slot="3">
-            <span class="sk-top"><span>💸</span><span class="sk-cd">[3]</span></span>
-            <span class="sk-name">价格屠夫</span>
-            <span class="sk-cost">⚡80</span>
-          </button>
-          <button type="button" class="skill-btn" data-skill-slot="4">
-            <span class="sk-top"><span>🛡️</span><span class="sk-cd">[4]</span></span>
-            <span class="sk-name">算力护盾</span>
-            <span class="sk-cost">⚡60</span>
-          </button>
+      <!-- Crisis Urgent Alert Card -->
+      <div class="panel" id="crisis-alert-card">
+        <div class="cr-head">
+          <span class="cr-title">🌩️ CRISIS</span>
+          <span class="cr-timer">12.0s</span>
         </div>
+        <div class="cr-sub"></div>
+        <div class="cr-bar-track"><div class="cr-bar-fill"></div></div>
+        <div class="cr-actions">
+          <button type="button" class="cta-btn cta-crisis" id="btn-crisis-tap">🔧 抢修 [R]</button>
+          <button type="button" class="hud-btn" id="btn-crisis-focus">⚡ 瞬移回殿 [G]</button>
+        </div>
+      </div>
 
-        <div class="crusade-avatar-ops">
-          <button type="button" class="hud-btn av-op-btn" id="btn-av-debate">💬 辩经收徒 [E]</button>
-          <button type="button" class="hud-btn av-op-btn" id="btn-av-offer">⛪ 回到本命殿 [F]</button>
-          <button type="button" class="hud-btn av-op-btn" id="btn-av-follow">🎥 视角跟随: 关</button>
+      <div id="game-toast"></div>
+
+      <!-- Bottom Razor-Thin 5-Slot RPG Skill Hotbar -->
+      <div id="crusade-action-dock">
+        <div id="fp-lock-pill">🎯 点击画面锁定鼠标瞄准 · WASD 移动 · Space 跳跃 · 左键/F 发射光弹 · V 切视角</div>
+        <div class="panel crusade-dock-inner">
+          <button type="button" id="btn-woodfish">
+            <span class="wf-icon">🪵</span>
+            <span class="wf-copy">
+              <strong id="wf-label">神谕敲击 [F]</strong>
+              <small id="wf-combo">+功德</small>
+            </span>
+          </button>
+
+          <div class="crusade-skills">
+            <button type="button" class="skill-btn" data-skill-slot="1">
+              <span class="sk-top"><span>🙏</span><span class="sk-cd">[1]</span></span>
+              <span class="sk-name">布道招徒</span>
+              <span class="sk-cost">⚡45</span>
+            </button>
+            <button type="button" class="skill-btn" data-skill-slot="2">
+              <span class="sk-top"><span>⚡</span><span class="sk-cd">[2]</span></span>
+              <span class="sk-name">发版SOTA</span>
+              <span class="sk-cost">⚡110</span>
+            </button>
+            <button type="button" class="skill-btn" data-skill-slot="3">
+              <span class="sk-top"><span>💸</span><span class="sk-cd">[3]</span></span>
+              <span class="sk-name">价格屠夫</span>
+              <span class="sk-cost">⚡80</span>
+            </button>
+            <button type="button" class="skill-btn" data-skill-slot="4">
+              <span class="sk-top"><span>🛡️</span><span class="sk-cd">[4]</span></span>
+              <span class="sk-name">算力护盾</span>
+              <span class="sk-cost">⚡60</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -330,6 +336,50 @@
     </div>
   </div>
 
+  <!-- Settings, Persistent History Archive & Optional Dev Sandbox Console Modal -->
+  <div id="settings-modal-backdrop">
+    <div id="settings-modal">
+      <div class="section-header" style="margin-bottom:10px;">
+        <h2 id="settings-title">⚙️ 游戏设置与历史档案</h2>
+        <button type="button" class="hud-btn" id="btn-close-settings">✕ 关闭</button>
+      </div>
+
+      <div class="settings-grid">
+        <div class="set-row">
+          <span id="set-camera-label">游戏视角切换 [V]</span>
+          <button type="button" class="hud-btn active" id="btn-set-camera">👁️ 第一人称视角</button>
+        </div>
+        <div class="set-row">
+          <span id="set-lang-label">界面语言</span>
+          <button type="button" class="hud-btn" id="btn-set-lang">🌐 English</button>
+        </div>
+        <div class="set-row">
+          <span id="set-atmo-label">苍穹天色切换</span>
+          <button type="button" class="hud-btn" id="btn-set-atmo">🌅 圣域暮金</button>
+        </div>
+        <div class="set-row">
+          <span id="set-audio-label">音效开关</span>
+          <button type="button" class="hud-btn" id="btn-set-audio">🔊 开启</button>
+        </div>
+        <label class="set-row set-toggle-row">
+          <span id="set-dev-label">开发者上帝沙盒控制台（召唤台/发版台/JSON，默认关闭）</span>
+          <input type="checkbox" id="chk-dev-sandbox" />
+        </label>
+      </div>
+
+      <div class="history-box">
+        <h3 id="history-section-title">📜 永久存档 · 历代圣战战绩记录</h3>
+        <div id="history-lifetime-summary"></div>
+        <div id="history-matches-list"></div>
+      </div>
+
+      <div class="settings-footer">
+        <button type="button" class="hud-btn active" id="btn-set-new-run">🔄 重选教派 / 开启新征程</button>
+        <button type="button" class="hud-btn" id="btn-set-clear-save" style="border-color:rgba(248,113,113,0.4);color:#fca5a5;">🗑️ 清空所有本地存档</button>
+      </div>
+    </div>
+  </div>
+
   <!-- JSON Data Center Modal -->
   <div id="json-modal-backdrop">
     <div id="json-modal">
@@ -353,6 +403,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=4.0.0"></script>
+  <script type="module" src="./js/main.js?v=5.0.0"></script>
 </body>
 </html>

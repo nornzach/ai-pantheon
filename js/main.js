@@ -5,15 +5,15 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { PantheonWorld, ATMOSPHERES } from './world.js';
-import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=4.0.0';
+import { PantheonWorld, ATMOSPHERES } from './world.js?v=5.0.0';
+import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=5.0.0';
 import { FineParticleSystem } from './particles.js';
 import { createCelestialEnvironmentMap } from './textures.js';
 import { SanctumEventEngine, generateDynamicChant } from './events.js';
 import { getLang, setLang, t, getVendorLocalized, UI_TEXT } from './i18n.js';
-import { soundEngine } from './audio.js?v=4.0.0';
-import { PlayerAvatarController } from './avatar.js?v=4.0.0';
-import { CrusadeGameController } from './crusade.js?v=4.0.0';
+import { soundEngine } from './audio.js?v=5.0.0';
+import { PlayerAvatarController } from './avatar.js?v=5.0.0';
+import { CrusadeGameController } from './crusade.js?v=5.0.0';
 
 const STORAGE_KEY = 'ai_pantheon_world_json_v3_22vendors';
 
@@ -122,9 +122,9 @@ class AIPantheonGame {
     this.scene = new THREE.Scene();
 
     this.camera = new THREE.PerspectiveCamera(
-      46,
+      48,
       window.innerWidth / window.innerHeight,
-      0.8,
+      0.25,
       1900
     );
     this.camera.position.set(0, 88, 208);
@@ -187,39 +187,57 @@ class AIPantheonGame {
   }
 
   setupCrusadeSystem() {
-    this.avatar = new PlayerAvatarController(this.scene, this.world, this.pilgrimMgr, this.particles, {
-      onPlayerMoved: () => this.crusade?.markTutorialAction(),
-      onH100Buff: () => {
-        if (!this.crusade) return;
-        soundEngine.playCrownUsurp();
-        this.crusade.mana = Math.min(999, this.crusade.mana + 55);
-        const isEn = getLang() === 'en';
-        this.crusade.showGameToast(
-          isEn
-            ? '⚡ H100 Reliquary Overclock! 2x Woodfish Faith & +45% Move Speed for 20s (+55 Faith)!'
-            : '⚡ 触碰中庭黄金 H100 圣物！获得 20 秒双倍木鱼功德 + 移速超频（+55 信仰）！'
-        );
-        this.crusade.updateGameHUD();
-      },
-      onShrineDiscovered: (vendor, visitedCount) => {
-        if (!this.crusade) return;
-        soundEngine.playAltarFocus();
-        this.crusade.mana = Math.min(999, this.crusade.mana + 35);
-        const isEn = getLang() === 'en';
-        const loc = getVendorLocalized(vendor, getLang());
-        this.crusade.showGameToast(
-          isEn
-            ? `🏛️ Visited ${vendor.name} (${loc.shrineTitle}) · +35 Faith! (${visitedCount}/22 shrines)`
-            : `🏛️ 巡游打卡【${vendor.name} · ${loc.shrineTitle}】获得 +35 信仰彩蛋！（已探索 ${visitedCount}/22）`
-        );
-        this.crusade.updateGameHUD();
-      },
-      onAutoOfferReady: (count) => {
-        if (this.crusade && count > 0) {
-          this.crusade.completeParadeOffering();
+    this.avatar = new PlayerAvatarController(
+      this.scene,
+      this.camera,
+      this.renderer,
+      this.controls,
+      this.world,
+      this.pilgrimMgr,
+      this.particles,
+      {
+        onPlayerMoved: () => this.crusade?.markTutorialAction(),
+        onPrimaryStrike: () => this.crusade?.primaryStrike(),
+        onBoltConvert: (res) => this.crusade?.handleBoltConversion(res),
+        onBoltHitCrisis: () => this.crusade?.tapCrisisAction(),
+        onCameraModeChange: () => {
+          this.crusade?.updateGameHUD();
+          this.crusade?.renderSettingsModalState();
+        },
+        onPointerLockChange: () => this.crusade?.updateGameHUD(),
+        onH100Buff: () => {
+          if (!this.crusade) return;
+          soundEngine.playCrownUsurp();
+          this.crusade.mana = Math.min(999, this.crusade.mana + 65);
+          const isEn = getLang() === 'en';
+          this.crusade.showGameToast(
+            isEn
+              ? '⚡ Giant B200 GPU Core Overclock! 2x Oracle Faith & +40% Speed for 20s (+65 Faith)!'
+              : '⚡ 触碰中庭巨型 B200 显卡核心！20 秒双倍神谕信仰 + 移速超频（+65 信仰）！'
+          );
+          this.crusade.updateGameHUD();
+        },
+        onShrineDiscovered: (vendor, visitedCount) => {
+          if (!this.crusade) return;
+          soundEngine.playAltarFocus();
+          this.crusade.mana = Math.min(999, this.crusade.mana + 35);
+          const isEn = getLang() === 'en';
+          const loc = getVendorLocalized(vendor, getLang());
+          this.crusade.showGameToast(
+            isEn
+              ? `🏛️ Discovered ${vendor.name} (${loc.shrineTitle}) · +35 Faith! (${visitedCount}/22)`
+              : `🏛️ 打卡【${vendor.name} · ${loc.shrineTitle}】获得 +35 信仰！（图鉴 ${visitedCount}/22）`
+          );
+          this.crusade.persistSession();
+          this.crusade.updateGameHUD();
+        },
+        onAutoOfferReady: (count) => {
+          if (this.crusade && count > 0) {
+            this.crusade.completeParadeOffering();
+          }
         }
       }
-    });
+    );
     this.crusade = new CrusadeGameController(this, this.avatar);
   }
 
@@ -918,6 +936,14 @@ class AIPantheonGame {
       );
       if (moveDist > 6) return;
 
+      // In First-Person Action Mode, clicking canvas locks mouse look cleanly!
+      if (this.crusade && this.crusade.mode === 'crusade' && this.avatar?.active && this.avatar.cameraMode === 'firstPerson') {
+        if (!this.avatar.pointerLocked) {
+          this.avatar.requestFirstPersonLock();
+        }
+        return;
+      }
+
       const ndc = new THREE.Vector2(
         (e.clientX / window.innerWidth) * 2 - 1,
         -(e.clientY / window.innerHeight) * 2 + 1
@@ -1146,10 +1172,10 @@ class AIPantheonGame {
       this.controls.target.set(0, 12, 0);
     }
 
-    this.controls.update();
+    if (this.controls && this.controls.enabled) this.controls.update();
 
     if (this.eventEngine) this.eventEngine.update(dt);
-    if (this.avatar) this.avatar.update(dt, elapsed, this.camera, this.controls);
+    if (this.avatar) this.avatar.update(dt, elapsed);
     if (this.crusade) this.crusade.update(dt);
 
     const followerCounts = this.pilgrimMgr.getFollowerCounts();

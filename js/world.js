@@ -17,6 +17,12 @@ import {
   buildCurvedSanctuaryArcade
 } from './architecture.js';
 import { createVolumetricFlameMaterial } from './particles.js';
+import {
+  buildVendorSignatureMonument,
+  buildColossalCentralGpuMonument,
+  buildCelestialSkyDesign
+} from './monuments.js?v=5.0.0';
+import { MascotManager } from './mascots.js?v=5.0.0';
 
 export const ATMOSPHERES = {
   dusk: {
@@ -245,6 +251,9 @@ export class PantheonWorld {
     this.portalRings = [];
     this.armillaryRings = [];
     this.tokenCoins = [];
+    this.monumentAnimators = [];
+    this.celestialSky = null;
+    this.mascots = null;
 
     // Dynamic highlight PointLight pool (keeps GPU fragment shader fast across 22 altars!)
     this.eventLight = new THREE.PointLight('#fde68a', 0, 58);
@@ -317,10 +326,12 @@ export class PantheonWorld {
     this.crownFlight = null;
 
     this.buildSkyAndLights();
+    this.celestialSky = buildCelestialSkyDesign(this.scene, this.imperialGoldMat);
     this.buildGrandHorizonMegastructures();
     this.buildColossalDualRingSanctuary();
     this.buildCentralPantheonCathedral();
     this.buildAll22DualRingAltars();
+    this.mascots = new MascotManager(this.scene, this);
     this.buildSotaCrown();
     this.buildOuterSanctuaryArcadeRing();
   }
@@ -457,6 +468,7 @@ export class PantheonWorld {
     this.cloudSeaMat1.uniforms.uHighlight.value.set(preset.cloudHighlight);
     this.cloudSeaMat2.uniforms.uBaseColor.value.set(preset.cloudTint);
     this.cloudSeaMat2.uniforms.uHighlight.value.set(preset.cloudHighlight);
+    if (this.celestialSky) this.celestialSky.setAtmosphereTint(key);
     if (bloomPass) {
       bloomPass.strength = preset.bloomStrength;
     }
@@ -770,23 +782,26 @@ export class PantheonWorld {
     goldFrieze.position.y = 12.3;
     group.add(architrave, upperCornice, goldFrieze);
 
-    // COLOSSAL LEVITATING IMPERIAL-GOLD H100 RELIQUARY + 3 GIANT ARMILLARY SPHERE RINGS!
+    // COLOSSAL UNMISTAKABLE IMPERIAL-GOLD TRIPLE-FAN B200/H100 GPU ARK SOARING ABOVE THE ROTUNDA (`y = 18.2m`)!
     this.centralRelicGroup = new THREE.Group();
-    this.centralRelicGroup.position.y = 7.4;
+    this.centralRelicGroup.position.y = 18.2;
 
-    const gpuRelic = this.createDetailedGPUMesh(3.6, '#38bdf8');
-    gpuRelic.rotation.z = Math.PI / 5;
-    gpuRelic.rotation.x = 0.25;
+    const gpuRelic = buildColossalCentralGpuMonument(
+      this.imperialGoldMat,
+      this.darkBasaltMat,
+      this.gpuFans
+    );
+    gpuRelic.rotation.x = 0.14;
     this.centralRelicGroup.add(gpuRelic);
 
-    [3.8, 4.7, 5.6].forEach((rad, idx) => {
+    [9.4, 11.2, 13.0].forEach((rad, idx) => {
       const armRing = new THREE.Mesh(
-        new THREE.TorusGeometry(rad, 0.085, 10, 72),
+        new THREE.TorusGeometry(rad, 0.16, 10, 84),
         idx === 1
           ? new THREE.MeshStandardMaterial({
-              color: '#60a5fa',
-              emissive: '#1d4ed8',
-              emissiveIntensity: 0.9,
+              color: '#38bdf8',
+              emissive: '#0284c7',
+              emissiveIntensity: 1.15,
               metalness: 0.85,
               roughness: 0.18
             })
@@ -1178,6 +1193,15 @@ export class PantheonWorld {
       cathedralArch.position.set(0, 7.25, -1.05);
       cathedralArch.castShadow = true;
       altarGroup.add(cathedralArch);
+
+      // SIGNATURE PER-VENDOR ARCHITECTURAL MONUMENT (Distinct 3D landmark per AI vendor!)
+      const sigMonument = buildVendorSignatureMonument(vendor, {
+        stoneMat: this.cathedralStoneMat,
+        darkMat: this.darkBasaltMat,
+        goldMat: this.imperialGoldMat
+      });
+      altarGroup.add(sigMonument.group);
+      sigMonument.animators.forEach((fn) => this.monumentAnimators.push(fn));
 
       // Dual Counter-Rotating Astrolabe Halo Behind Stele
       const haloGroup = new THREE.Group();
@@ -1735,8 +1759,13 @@ export class PantheonWorld {
     });
 
     if (this.centralRelicGroup) {
-      this.centralRelicGroup.position.y = 7.4 + Math.sin(elapsed * 1.6) * 0.35;
-      this.centralRelicGroup.rotation.y += dt * 0.45;
+      this.centralRelicGroup.position.y = 18.2 + Math.sin(elapsed * 1.4) * 0.55;
+      this.centralRelicGroup.rotation.y += dt * 0.36;
+    }
+    if (this.celestialSky) this.celestialSky.update(dt, elapsed);
+    if (this.mascots) this.mascots.update(dt, elapsed);
+    for (let i = 0; i < this.monumentAnimators.length; i++) {
+      this.monumentAnimators[i](elapsed);
     }
     this.armillaryRings.forEach((ar, idx) => {
       if (idx === 0) ar.mesh.rotation.x += dt * 0.75;
