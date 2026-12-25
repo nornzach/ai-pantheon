@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createContactShadowTexture } from './textures.js';
+import { createContactShadowTexture } from './textures.js?v=6.0.1';
 import { getLang } from './i18n.js';
 import {
   generateDynamicChant,

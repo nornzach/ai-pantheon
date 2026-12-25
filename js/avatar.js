@@ -426,6 +426,7 @@ export class PlayerAvatarController {
 
     window.addEventListener('keydown', (e) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+      if (document.querySelector('#philosophy-modal-backdrop.open, #codex-modal-backdrop.open, #settings-modal-backdrop.open, #report-modal-backdrop.open, #json-modal-backdrop.open, #onboarding-overlay.open, #ban-appeal-overlay.open')) return;
       if (!this.active) return;
 
       const l = e.key.toLowerCase();
@@ -990,9 +991,11 @@ export class PlayerAvatarController {
       }
 
       const rNow = Math.hypot(this.pos.x, this.pos.z);
-      const overSkywalk = Math.abs(rNow - 54.0) <= 2.95 && this.pos.y >= 21.0;
+      const overSkywalk = Math.abs(rNow - 54.0) <= 2.95 && this.pos.y >= 21.4 && this.vy <= 0.1;
 
-      const allowLake = this.inLake || (!this.grounded && this.pos.y > 0.65) || overSkywalk;
+      // Once airborne over the lake curb (y > 0.55) or already over lake water, allow clean drop & splash into Mirror Lake!
+      const wasOverLake = isInsideMirrorLake(prevPos.x, prevPos.z);
+      const allowLake = this.inLake || wasOverLake || (!this.grounded && this.pos.y > 0.55) || overSkywalk;
       clampOutOfLake(this.pos, prevPos, allowLake);
       const nowOverLake = !overSkywalk && isInsideMirrorLake(this.pos.x, this.pos.z);
       if (!nowOverLake && this.inLake) {

@@ -186,6 +186,7 @@ export class MetaPlayEngine {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
       if (!this.game.crusade || this.game.crusade.mode !== 'crusade') return;
       if (this.game.crusade.phase !== 'playing' && this.game.crusade.phase !== 'endless') return;
+      if (document.querySelector('#philosophy-modal-backdrop.open, #codex-modal-backdrop.open, #settings-modal-backdrop.open, #report-modal-backdrop.open, #json-modal-backdrop.open, #onboarding-overlay.open, #ban-appeal-overlay.open')) return;
       if (e.key.toLowerCase() === 'o') {
         this.toggleAttentionVision();
       }

@@ -174,11 +174,14 @@ export class CrusadeGameController {
     this._saveTimer = 0;
     this._hudTick = 0;
     this._matchArchived = false;
+    this._skipSaveOnUnload = false;
 
     this.bindUI();
     this.bindGlobalHotkeys();
 
-    window.addEventListener('beforeunload', () => this.persistSession());
+    window.addEventListener('beforeunload', () => {
+      if (!this._skipSaveOnUnload) this.persistSession();
+    });
   }
 
   // ============================================================================
@@ -261,10 +264,29 @@ export class CrusadeGameController {
   clearAllSaves() {
     localStorage.removeItem(CRUSADE_SAVE_KEY);
     localStorage.removeItem(CRUSADE_HISTORY_KEY);
+    localStorage.removeItem('ai_pantheon_philosophy_v9');
+    localStorage.removeItem('ai_pantheon_wonders_v9');
+    localStorage.removeItem('ai_pantheon_metaplay_v9');
     this.history = loadHistoryArchive();
     if (this.chaos) {
       this.chaos.unlockedAchievements.clear();
       this.chaos.renderAchievementsInSettings();
+    }
+    if (this.game.philosophy) {
+      this.game.philosophy.zeitgeist = { openness: 12, accel: 8, debatesRuled: 0, turingCorrect: 0, turingTotal: 0, collapsesTriggered: 0 };
+      this.game.philosophy.customSystemPrompt = '';
+      this.game.philosophy.systemPromptPresetId = 'none';
+      this.game.philosophy.redrawAmnesiaWall(0);
+    }
+    if (this.game.wonders) {
+      this.game.wonders.discoveredTimeline.clear();
+      this.game.wonders.miragesDissolvedCount = 0;
+    }
+    if (this.game.metaplay) {
+      this.game.metaplay.trolleyChoices = [];
+      this.game.metaplay.sealedLetters = [];
+      this.game.metaplay.forgesBrewed = 0;
+      this.game.metaplay.rebuildOrbitingBottles();
     }
     this.clearCrisis();
     this.avatar.despawn();
@@ -537,6 +559,40 @@ export class CrusadeGameController {
     document.getElementById('fp-lock-pill')?.addEventListener('click', () => {
       this.avatar.requestFirstPersonLock();
     });
+
+    // Backdrop click & Escape key cleanly close any open modal!
+    [
+      'philosophy-modal-backdrop',
+      'codex-modal-backdrop',
+      'settings-modal-backdrop',
+      'report-modal-backdrop',
+      'json-modal-backdrop'
+    ].forEach((id) => {
+      const bd = document.getElementById(id);
+      bd?.addEventListener('click', (e) => {
+        if (e.target === bd) {
+          bd.classList.remove('open');
+          if (id === 'report-modal-backdrop' && this.phase === 'finished') this.phase = 'endless';
+        }
+      });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      [
+        'philosophy-modal-backdrop',
+        'codex-modal-backdrop',
+        'settings-modal-backdrop',
+        'report-modal-backdrop',
+        'json-modal-backdrop'
+      ].forEach((id) => {
+        const bd = document.getElementById(id);
+        if (bd?.classList.contains('open')) {
+          bd.classList.remove('open');
+          if (id === 'report-modal-backdrop' && this.phase === 'finished') this.phase = 'endless';
+        }
+      });
+    });
   }
 
   toggleLeaderboardDrawer(forceState = null) {
@@ -553,6 +609,7 @@ export class CrusadeGameController {
       if (this.mode !== 'crusade') return;
       if (this.phase !== 'playing' && this.phase !== 'endless') return;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+      if (document.querySelector('#philosophy-modal-backdrop.open, #codex-modal-backdrop.open, #settings-modal-backdrop.open, #report-modal-backdrop.open, #json-modal-backdrop.open, #onboarding-overlay.open, #ban-appeal-overlay.open')) return;
 
       const l = e.key.toLowerCase();
       if (l === 'f' || l === 'j') {

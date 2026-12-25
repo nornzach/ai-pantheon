@@ -7,20 +7,20 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { PantheonWorld, ATMOSPHERES } from './world.js?v=6.0.1';
-import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=9.0.0';
+import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=9.1.0';
 import { FineParticleSystem } from './particles.js';
 import { createCelestialEnvironmentMap } from './textures.js?v=6.0.1';
 import { SanctumEventEngine, generateDynamicChant } from './events.js';
 import { getLang, setLang, t, getVendorLocalized, UI_TEXT } from './i18n.js';
 import { soundEngine } from './audio.js?v=9.0.0';
-import { PlayerAvatarController } from './avatar.js?v=9.0.0';
-import { CrusadeGameController } from './crusade.js?v=9.0.0';
-import { ChaosEngine } from './chaos.js?v=9.0.0';
+import { PlayerAvatarController } from './avatar.js?v=9.1.0';
+import { CrusadeGameController } from './crusade.js?v=9.1.0';
+import { ChaosEngine } from './chaos.js?v=9.1.0';
 import { createArtisticStylePass, RENDER_STYLES } from './postfx.js?v=9.0.0';
 import { CathedralRenaissanceEngine, WEATHER_MODES } from './renaissance.js?v=9.0.0';
 import { PhilosophyEngine } from './philosophy.js?v=9.0.0';
 import { CathedralWondersEngine } from './wonders.js?v=9.0.0';
-import { MetaPlayEngine } from './metaplay.js?v=9.0.0';
+import { MetaPlayEngine } from './metaplay.js?v=9.1.0';
 import { SiliconCodexController } from './codex.js?v=9.0.0';
 
 const STORAGE_KEY = 'ai_pantheon_world_json_v3_22vendors';
@@ -1196,6 +1196,7 @@ class AIPantheonGame {
       reader.readAsText(file);
     });
     document.getElementById('btn-reset-json').addEventListener('click', () => {
+      if (this.crusade) this.crusade._skipSaveOnUnload = true;
       localStorage.removeItem(STORAGE_KEY);
       window.location.reload();
     });

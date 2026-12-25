@@ -663,6 +663,7 @@ export class ChaosEngine {
         }
         return;
       }
+      if (document.querySelector('#philosophy-modal-backdrop.open, #codex-modal-backdrop.open, #settings-modal-backdrop.open, #report-modal-backdrop.open, #json-modal-backdrop.open, #onboarding-overlay.open')) return;
 
       if (l === 'z') {
         this.selectWeapon((this.weaponIdx - 1 + CHAOS_WEAPONS.length) % CHAOS_WEAPONS.length);
