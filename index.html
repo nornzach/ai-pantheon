@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>万模朝宗 · 硅基万神大教堂 | Pantheon of Models</title>
-  <link rel="stylesheet" href="./css/style.css?v=7.0.0" />
+  <link rel="stylesheet" href="./css/style.css?v=8.0.0" />
   <script type="importmap">
     {
       "imports": {
@@ -77,8 +77,10 @@
         <span class="cb-pill cb-timer" id="cb-timer">⏱ 03:00</span>
       </div>
 
-      <!-- Top-Right 3 Clean Icon Pills -->
+      <!-- Top-Right Clean Icon Pills -->
       <div id="game-topright">
+        <button type="button" class="hud-btn minimal-pill" id="btn-open-style">🏛️ 神圣写实 [K]</button>
+        <button type="button" class="hud-btn minimal-pill" id="btn-open-weather">✨ 晴空星穹 [M]</button>
         <button type="button" class="hud-btn minimal-pill" id="btn-open-drawer">🏆 榜单 [Tab]</button>
         <button type="button" class="hud-btn minimal-pill" id="btn-open-report-top">📜 战报</button>
         <button type="button" class="hud-btn minimal-pill" id="btn-open-settings">⚙️ 设置</button>
@@ -147,6 +149,7 @@
           <span class="wp-sep"></span>
           <button type="button" class="wp-pill wp-util" id="btn-chaos-fortune">🎋 求签 [T]</button>
           <button type="button" class="wp-pill wp-util" id="btn-chaos-disco">🪩 蹦迪 [P]</button>
+          <button type="button" class="wp-pill wp-util" id="btn-chaos-crypt">🏛️ 地宫 [B]</button>
         </div>
         <div class="panel crusade-dock-inner">
           <button type="button" id="btn-woodfish">
@@ -396,6 +399,18 @@
           <button type="button" class="hud-btn" id="btn-set-atmo">🌅 圣域暮金</button>
         </div>
         <div class="set-row">
+          <span id="set-style-label">画面艺术表现风格 [K]</span>
+          <button type="button" class="hud-btn active" id="btn-set-style">🏛️ 神圣写实</button>
+        </div>
+        <div class="set-row">
+          <span id="set-weather-label">圣城动态天象天气 [M]</span>
+          <button type="button" class="hud-btn" id="btn-set-weather">✨ 晴空星穹</button>
+        </div>
+        <div class="set-row">
+          <span id="set-crypt-label">地下液冷机房地宫 &amp; 上古遗物 [B]</span>
+          <button type="button" class="hud-btn" id="btn-set-crypt">⬇️ 进入地下地宫</button>
+        </div>
+        <div class="set-row">
           <span id="set-audio-label">音效开关</span>
           <button type="button" class="hud-btn" id="btn-set-audio">🔊 开启</button>
         </div>
@@ -446,6 +461,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=7.0.0"></script>
+  <script type="module" src="./js/main.js?v=8.0.0"></script>
 </body>
 </html>

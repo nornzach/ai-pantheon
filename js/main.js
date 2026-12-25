@@ -7,15 +7,17 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { PantheonWorld, ATMOSPHERES } from './world.js?v=6.0.1';
-import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=7.0.0';
+import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=8.0.0';
 import { FineParticleSystem } from './particles.js';
 import { createCelestialEnvironmentMap } from './textures.js?v=6.0.1';
 import { SanctumEventEngine, generateDynamicChant } from './events.js';
 import { getLang, setLang, t, getVendorLocalized, UI_TEXT } from './i18n.js';
-import { soundEngine } from './audio.js?v=7.0.0';
-import { PlayerAvatarController } from './avatar.js?v=7.0.0';
-import { CrusadeGameController } from './crusade.js?v=7.0.0';
-import { ChaosEngine } from './chaos.js?v=7.0.0';
+import { soundEngine } from './audio.js?v=8.0.0';
+import { PlayerAvatarController } from './avatar.js?v=8.0.0';
+import { CrusadeGameController } from './crusade.js?v=8.0.0';
+import { ChaosEngine } from './chaos.js?v=8.0.0';
+import { createArtisticStylePass, RENDER_STYLES } from './postfx.js?v=8.0.0';
+import { CathedralRenaissanceEngine, WEATHER_MODES } from './renaissance.js?v=8.0.0';
 
 const STORAGE_KEY = 'ai_pantheon_world_json_v3_22vendors';
 
@@ -32,6 +34,8 @@ class AIPantheonGame {
     this.renderer = null;
     this.composer = null;
     this.bloomPass = null;
+    this.stylePass = null;
+    this.renderStyleIdx = 0;
     this.controls = null;
     this.clock = new THREE.Clock();
 
@@ -42,6 +46,7 @@ class AIPantheonGame {
     this.avatar = null;
     this.crusade = null;
     this.chaos = null;
+    this.renaissance = null;
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.cinematicMode = false;
 
@@ -186,6 +191,8 @@ class AIPantheonGame {
       0.84
     );
     this.composer.addPass(this.bloomPass);
+    this.stylePass = createArtisticStylePass();
+    this.composer.addPass(this.stylePass);
     this.composer.addPass(new OutputPass());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -215,6 +222,7 @@ class AIPantheonGame {
       onLaunchLand: (pilgrim) => this.chaos?.onPilgrimLaunchLand(pilgrim)
     });
     this.pilgrimMgr.populateInitialFromData();
+    this.renaissance = new CathedralRenaissanceEngine(this);
     this.eventEngine = new SanctumEventEngine(this);
     this.eventEngine.enabled = this.data.worldConfig.autoEvents !== false;
     this.buildAltarPlaques();
@@ -267,6 +275,15 @@ class AIPantheonGame {
           return false;
         },
         onEnteredLake: () => this.chaos?.onPlayerEnteredLake(),
+        onUpdraftLaunch: () => {
+          soundEngine.playTornadoLaunch();
+          const isEn = getLang() === 'en';
+          this.crusade?.showGameToast(
+            isEn
+              ? '🌪️ Updraft Geyser! Soaring onto the 22.5m Cloud Skywalk Ring!'
+              : '🌪️ 乘气流弹射升空！已登上 22.5 米高空云端观星长廊，可环行俯瞰全圣城！'
+          );
+        },
         onCameraModeChange: () => {
           this.crusade?.updateGameHUD();
           this.crusade?.renderSettingsModalState();
@@ -777,6 +794,9 @@ class AIPantheonGame {
     soundEngine.playMiracleDrop(tier.id);
     setTimeout(() => soundEngine.playDefectionChirp(), 380);
     this.world.triggerAltarMiracle(vendor.id, tier.beamScale);
+    if ((tier.id === 'sota' || tier.id === 'agi') && this.renaissance) {
+      this.renaissance.triggerMiracleEclipse(14);
+    }
 
     const prevLeaderId = this.getLeaderVendorId();
     const migration = this.pilgrimMgr.triggerNewModelMigration(vendor.id, tier.defectionRate);
@@ -1169,9 +1189,14 @@ class AIPantheonGame {
     const halfH = window.innerHeight / 2;
     const tmpVec = new THREE.Vector3();
 
+    const hideSurface = Boolean(this.avatar?.inCrypt);
     this.world.altarList.forEach((altar) => {
       const el = this.plaqueEls.get(altar.id);
       if (!el) return;
+      if (hideSurface) {
+        el.style.display = 'none';
+        return;
+      }
       const dist = this.camera.position.distanceTo(altar.labelAnchor);
       tmpVec.copy(altar.labelAnchor).project(this.camera);
       if (tmpVec.z > 1 || dist > 420) {
@@ -1210,6 +1235,41 @@ class AIPantheonGame {
     }
   }
 
+  cycleRenderStyle() {
+    this.renderStyleIdx = (this.renderStyleIdx + 1) % RENDER_STYLES.length;
+    const st = RENDER_STYLES[this.renderStyleIdx];
+    if (this.stylePass) this.stylePass.setStyleMode(st.id);
+    soundEngine.playAltarFocus();
+    const isEn = getLang() === 'en';
+    this.crusade?.showGameToast(
+      isEn
+        ? `${st.icon} Camera Render Style: ${st.enName}`
+        : `${st.icon} 渲染滤镜已切换为：【${st.zhName}】`
+    );
+    this.crusade?.renderSettingsModalState();
+    this.crusade?.updateGameHUD();
+    return st;
+  }
+
+  getActiveRenderStyle() {
+    return RENDER_STYLES[this.renderStyleIdx] || RENDER_STYLES[0];
+  }
+
+  cycleWeatherMode() {
+    if (!this.renaissance) return WEATHER_MODES[0];
+    const wm = this.renaissance.cycleWeather();
+    soundEngine.playAltarFocus();
+    const isEn = getLang() === 'en';
+    this.crusade?.showGameToast(
+      isEn
+        ? `${wm.icon} Cathedral Weather: ${wm.enName}`
+        : `${wm.icon} 圣城天象已切换为：【${wm.zhName}】`
+    );
+    this.crusade?.renderSettingsModalState();
+    this.crusade?.updateGameHUD();
+    return wm;
+  }
+
   onResize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -1217,6 +1277,7 @@ class AIPantheonGame {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
+    if (this.stylePass) this.stylePass.setSize(w, h);
   }
 
   animate() {
@@ -1251,6 +1312,9 @@ class AIPantheonGame {
     const followerCounts = this.pilgrimMgr.getFollowerCounts();
     const leaderId = this.getLeaderVendorId(followerCounts);
     this.world.update(dt, elapsed, followerCounts, leaderId, this.camera.position);
+    if (this.renaissance) {
+      this.renaissance.update(dt, elapsed, followerCounts, leaderId, this.camera.position);
+    }
     this.pilgrimMgr.update(dt, elapsed);
     if (this.particles) this.particles.update(dt, elapsed);
     this.updateProjectedOverlays(dt);

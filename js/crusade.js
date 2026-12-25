@@ -1,5 +1,6 @@
 import { getLang, getVendorLocalized } from './i18n.js';
-import { soundEngine } from './audio.js?v=7.0.0';
+import { soundEngine } from './audio.js?v=8.0.0';
+import { WEATHER_MODES } from './renaissance.js?v=8.0.0';
 
 // ============================================================================
 // CRUSADE ENGINE v5.0 — PERSISTENT SAVE & HISTORY · FIRST-PERSON ACTION LOOP
@@ -389,6 +390,15 @@ export class CrusadeGameController {
 
   bindUI() {
     // Minimalist Top-Right Game Icon Buttons
+    document.getElementById('btn-open-style')?.addEventListener('click', () => {
+      this.game.cycleRenderStyle();
+    });
+    document.getElementById('btn-open-weather')?.addEventListener('click', () => {
+      this.game.cycleWeatherMode();
+    });
+    document.getElementById('btn-chaos-crypt')?.addEventListener('click', () => {
+      this.game.renaissance?.toggleCrypt(this.avatar, this);
+    });
     document.getElementById('btn-open-drawer')?.addEventListener('click', () => {
       this.toggleLeaderboardDrawer();
     });
@@ -422,6 +432,16 @@ export class CrusadeGameController {
     document.getElementById('btn-set-atmo')?.addEventListener('click', () => {
       document.getElementById('btn-atmosphere')?.click();
       this.renderSettingsModalState();
+    });
+    document.getElementById('btn-set-style')?.addEventListener('click', () => {
+      this.game.cycleRenderStyle();
+    });
+    document.getElementById('btn-set-weather')?.addEventListener('click', () => {
+      this.game.cycleWeatherMode();
+    });
+    document.getElementById('btn-set-crypt')?.addEventListener('click', () => {
+      document.getElementById('settings-modal-backdrop')?.classList.remove('open');
+      this.game.renaissance?.toggleCrypt(this.avatar, this);
     });
     document.getElementById('btn-set-audio')?.addEventListener('click', () => {
       document.getElementById('btn-audio')?.click();
@@ -542,6 +562,12 @@ export class CrusadeGameController {
         this.castSkill(Number(e.key));
       } else if (l === 'e') {
         this.contextInteract();
+      } else if (l === 'k') {
+        this.game.cycleRenderStyle();
+      } else if (l === 'm') {
+        this.game.cycleWeatherMode();
+      } else if (l === 'b') {
+        this.game.renaissance?.toggleCrypt(this.avatar, this);
       } else if (l === 'g') {
         this.avatar.walkHomeToPatron();
       } else if (l === 'r' && this.activeCrisis) {
@@ -665,9 +691,13 @@ export class CrusadeGameController {
     this.updateGameHUD();
   }
 
-  // Real-time [E] Context Interaction: Jensen / Back-of-Stele Cheat -> Mascots -> Parade Offering -> Street Debate!
+  // Real-time [E] Context Interaction: Crypt/Relics -> Jensen / Back-of-Stele Cheat -> Mascots -> Parade Offering -> Street Debate!
   contextInteract() {
     if (this.mode !== 'crusade' || !this.avatar.active) return;
+    if (this.game.renaissance && this.game.renaissance.tryContextInteract(this.avatar, this)) {
+      this.markTutorialAction();
+      return;
+    }
     if (this.chaos && this.chaos.tryContextInteract()) {
       this.markTutorialAction();
       return;
@@ -1253,6 +1283,14 @@ export class CrusadeGameController {
     set('btn-set-lang', isEn ? '🌐 Switch to 中文' : '🌐 Switch to English');
     set('set-atmo-label', isEn ? 'Cathedral Sky Theme' : '苍穹天色切换');
     set('btn-set-atmo', document.getElementById('btn-atmosphere')?.textContent || '🌅 Sky');
+    const st = this.game.getActiveRenderStyle?.();
+    set('set-style-label', isEn ? 'Artistic Camera Filter [K]' : '画面艺术表现风格 [K]');
+    if (st) set('btn-set-style', `${st.icon} ${isEn ? st.enName : st.zhName}`);
+    const wm = WEATHER_MODES.find((w) => w.id === this.game.renaissance?.weatherMode) || WEATHER_MODES[0];
+    set('set-weather-label', isEn ? 'Dynamic Cathedral Weather [M]' : '圣城动态天象天气 [M]');
+    set('btn-set-weather', `${wm.icon} ${isEn ? wm.enName : wm.zhName}`);
+    set('set-crypt-label', isEn ? 'Subterranean Cooling Crypt [B]' : '地下液冷机房地宫 & 上古遗物 [B]');
+    set('btn-set-crypt', this.avatar.inCrypt ? (isEn ? '⬆️ Return to Plaza' : '⬆️ 返回圣城广场') : (isEn ? '⬇️ Enter Crypt' : '⬇️ 进入地下地宫'));
     set('set-audio-label', isEn ? 'Sound Effects' : '音效开关');
     set('btn-set-audio', soundEngine.muted ? (isEn ? '🔇 Muted' : '🔇 已静音') : (isEn ? '🔊 On' : '🔊 开启'));
     set('set-dev-label', isEn ? 'Developer / God-Mode Sandbox UI (Off by default)' : '开发者上帝沙盒控制台（召唤台/发版台/JSON，默认关闭）');
@@ -1340,7 +1378,15 @@ export class CrusadeGameController {
       }
     }
 
-    // Top-right 3 compact icons
+    // Top-right compact icons (including live Render Style & Weather pills!)
+    const st = this.game.getActiveRenderStyle?.();
+    const styleBtn = document.getElementById('btn-open-style');
+    if (styleBtn && st) styleBtn.textContent = `${st.icon} ${isEn ? st.enName.split(' ')[0] : st.zhName} [K]`;
+    const wm = WEATHER_MODES.find((w) => w.id === this.game.renaissance?.weatherMode) || WEATHER_MODES[0];
+    const wBtn = document.getElementById('btn-open-weather');
+    if (wBtn) wBtn.textContent = `${wm.icon} ${isEn ? wm.enName.split(' ').pop() : wm.zhName} [M]`;
+    const cryptBtn = document.getElementById('btn-chaos-crypt');
+    if (cryptBtn) cryptBtn.textContent = this.avatar.inCrypt ? (isEn ? '⬆️ Plaza [B]' : '⬆️ 出地宫 [B]') : (isEn ? '🏛️ Crypt [B]' : '🏛️ 地宫 [B]');
     const drawerBtn = document.getElementById('btn-open-drawer');
     if (drawerBtn) drawerBtn.textContent = isEn ? '🏆 Ranks [Tab]' : '🏆 榜单 [Tab]';
     const repBtn = document.getElementById('btn-open-report-top');
@@ -1370,9 +1416,13 @@ export class CrusadeGameController {
     // Live Contextual Reticle Prompt (Real-time 3D Interaction!)
     const ctxEl = document.getElementById('fp-context-prompt');
     if (ctxEl) {
+      const renCtx = this.game.renaissance ? this.game.renaissance.getContextPrompt(this.avatar) : null;
       const chaosCtx = this.chaos ? this.chaos.getContextPrompt() : null;
       const ac = this.avatar.aimContext;
-      if (chaosCtx) {
+      if (renCtx) {
+        ctxEl.textContent = renCtx.text;
+        ctxEl.classList.add('show');
+      } else if (chaosCtx) {
         ctxEl.textContent = chaosCtx.text;
         ctxEl.classList.add('show');
       } else if (ac?.kind === 'mascot') {

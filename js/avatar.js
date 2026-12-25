@@ -127,6 +127,9 @@ export class PlayerAvatarController {
     this.h100Cooldown = 0;
     this.twigTimer = 0;
     this.inLake = false;
+    this.inCrypt = false;
+    this.onSkywalk = false;
+    this.updraftCooldown = 0;
     this.bowTimer = 0;
     this.swingTimer = 0;
     this.animTime = 0;
@@ -891,6 +894,7 @@ export class PlayerAvatarController {
     }
     if (this.h100Cooldown > 0) this.h100Cooldown = Math.max(0, this.h100Cooldown - dt);
     if (this.twigTimer > 0) this.twigTimer = Math.max(0, this.twigTimer - dt);
+    if (this.updraftCooldown > 0) this.updraftCooldown = Math.max(0, this.updraftCooldown - dt);
     if (this.swingTimer > 0) this.swingTimer = Math.max(0, this.swingTimer - dt);
     this.mascotCooldowns.forEach((val, key) => {
       if (val > 0) this.mascotCooldowns.set(key, Math.max(0, val - dt));
@@ -949,28 +953,69 @@ export class PlayerAvatarController {
       }
     }
 
-    const allowLake = this.inLake || (!this.grounded && this.pos.y > 0.65);
-    clampOutOfLake(this.pos, prevPos, allowLake);
-    const nowOverLake = isInsideMirrorLake(this.pos.x, this.pos.z);
-    if (!nowOverLake && this.inLake) {
-      this.inLake = false;
-    }
-    const floorY = getGroundY(this.pos.x, this.pos.z, this.inLake || nowOverLake);
-
-    if (!this.grounded || this.pos.y > floorY + 0.01) {
-      this.vy -= 28.0 * dt;
-      this.pos.y += this.vy * dt;
-      if (this.pos.y <= floorY) {
-        this.pos.y = floorY;
-        this.vy = 0;
-        this.grounded = true;
-        if (nowOverLake && !this.inLake) {
-          this.inLake = true;
-          if (this.callbacks.onEnteredLake) this.callbacks.onEnteredLake();
+    if (this.inCrypt) {
+      // Clamp cleanly inside the 23.2m circular Subterranean Liquid-Cooling Crypt (y = -14.0m)
+      const cr = Math.hypot(this.pos.x, this.pos.z);
+      if (cr > 23.2) {
+        const k = 23.2 / cr;
+        this.pos.x *= k;
+        this.pos.z *= k;
+      }
+      const cryptFloor = -14.0;
+      if (!this.grounded || this.pos.y > cryptFloor + 0.01) {
+        this.vy -= 28.0 * dt;
+        this.pos.y += this.vy * dt;
+        if (this.pos.y <= cryptFloor) {
+          this.pos.y = cryptFloor;
+          this.vy = 0;
+          this.grounded = true;
+        }
+      } else {
+        this.pos.y = cryptFloor;
+      }
+      this.onSkywalk = false;
+    } else {
+      // Check 4 Radiant Updraft Jump Geysers (R = 54m at 22.5°, 112.5°, 202.5°, 292.5°) -> launch onto 22.5m Cloud Skywalk!
+      if (this.updraftCooldown <= 0 && this.pos.y < 3.5) {
+        for (let gi = 0; gi < 4; gi++) {
+          const ga = Math.PI / 8 + (gi * Math.PI) / 2;
+          if (Math.hypot(this.pos.x - Math.cos(ga) * 54.0, this.pos.z - Math.sin(ga) * 54.0) < 3.1) {
+            this.vy = 36.4;
+            this.grounded = false;
+            this.updraftCooldown = 2.2;
+            if (this.callbacks.onUpdraftLaunch) this.callbacks.onUpdraftLaunch();
+            break;
+          }
         }
       }
-    } else {
-      this.pos.y = floorY;
+
+      const rNow = Math.hypot(this.pos.x, this.pos.z);
+      const overSkywalk = Math.abs(rNow - 54.0) <= 2.95 && this.pos.y >= 21.0;
+
+      const allowLake = this.inLake || (!this.grounded && this.pos.y > 0.65) || overSkywalk;
+      clampOutOfLake(this.pos, prevPos, allowLake);
+      const nowOverLake = !overSkywalk && isInsideMirrorLake(this.pos.x, this.pos.z);
+      if (!nowOverLake && this.inLake) {
+        this.inLake = false;
+      }
+      const floorY = overSkywalk ? 22.5 : getGroundY(this.pos.x, this.pos.z, this.inLake || nowOverLake);
+      this.onSkywalk = overSkywalk && this.pos.y <= 23.0;
+
+      if (!this.grounded || this.pos.y > floorY + 0.01) {
+        this.vy -= 28.0 * dt;
+        this.pos.y += this.vy * dt;
+        if (this.pos.y <= floorY) {
+          this.pos.y = floorY;
+          this.vy = 0;
+          this.grounded = true;
+          if (nowOverLake && !this.inLake && !overSkywalk) {
+            this.inLake = true;
+            if (this.callbacks.onEnteredLake) this.callbacks.onEnteredLake();
+          }
+        }
+      } else {
+        this.pos.y = floorY;
+      }
     }
 
     if (this.cameraMode === 'firstPerson') {
@@ -1048,6 +1093,15 @@ export class PlayerAvatarController {
         p.pos.y = getGroundY(p.pos.x, p.pos.z);
         p.yaw = Math.atan2(dx, dz);
       }
+    }
+
+    if (this.inCrypt) {
+      this.nearH100 = false;
+      this.nearPatronShrine = false;
+      this.nearbyMascot = null;
+      this.nearbyEnemy = null;
+      this.aimContext = null;
+      return;
     }
 
     const distCenter = Math.hypot(this.pos.x, this.pos.z);

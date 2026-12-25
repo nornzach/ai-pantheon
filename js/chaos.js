@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getLang } from './i18n.js';
-import { soundEngine } from './audio.js?v=7.0.0';
+import { soundEngine } from './audio.js?v=8.0.0';
 
 // ============================================================================
 // CHAOS PANTHEON ENGINE (v7.0)
@@ -1028,7 +1028,7 @@ export class ChaosEngine {
   // NPC 1: LEATHER-JACKET JENSEN'S GPU MELON STAND (华强买瓜盲盒)
   // ============================================================================
   isNearJensen() {
-    if (!this.avatar.active) return false;
+    if (!this.avatar.active || this.avatar.inCrypt || this.avatar.onSkywalk) return false;
     return Math.hypot(this.avatar.pos.x - this.jensenPos.x, this.avatar.pos.z - this.jensenPos.z) < 9.5;
   }
 
