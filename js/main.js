@@ -6,14 +6,14 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { PantheonWorld, ATMOSPHERES } from './world.js';
-import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js';
+import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=4.0.0';
 import { FineParticleSystem } from './particles.js';
 import { createCelestialEnvironmentMap } from './textures.js';
 import { SanctumEventEngine, generateDynamicChant } from './events.js';
 import { getLang, setLang, t, getVendorLocalized, UI_TEXT } from './i18n.js';
-import { soundEngine } from './audio.js';
-import { PlayerAvatarController } from './avatar.js';
-import { CrusadeGameController } from './crusade.js';
+import { soundEngine } from './audio.js?v=4.0.0';
+import { PlayerAvatarController } from './avatar.js?v=4.0.0';
+import { CrusadeGameController } from './crusade.js?v=4.0.0';
 
 const STORAGE_KEY = 'ai_pantheon_world_json_v3_22vendors';
 

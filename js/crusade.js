@@ -1,5 +1,5 @@
 import { getLang, getVendorLocalized } from './i18n.js';
-import { soundEngine } from './audio.js';
+import { soundEngine } from './audio.js?v=4.0.0';
 
 // ============================================================================
 // GUIDED CRUSADE GAME ENGINE ("硅基教宗 · 护教圣战" / "CRUSADE OF THE PONTIFF")
