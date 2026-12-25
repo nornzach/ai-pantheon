@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { getLang } from './i18n.js';
 import { soundEngine } from './audio.js?v=9.0.0';
+import {
+  buildSculptedCyberBambooStalk,
+  buildSculptedStarshipGantry,
+  buildSculptedTop3Obelisk,
+  buildSculptedCryptRelicPedestal
+} from './sculpts.js?v=10.0.0';
 
 // ============================================================================
 // CATHEDRAL RENAISSANCE ENGINE (v8.0)
@@ -494,15 +500,7 @@ export class CathedralRenaissanceEngine {
     grp.add(makeSectorApron(Math.PI * 0.125, Math.PI * 0.375, 41.0, 143.0, cyberMat, 0.035));
     grp.add(makeSectorApron(Math.PI * 0.625, Math.PI * 0.875, 41.0, 143.0, cyberMat, 0.035));
 
-    // Sculpted Luminous Cyber-Bamboo Groves near DeepSeek (+45°) & Qwen (+135°)!
-    const stalkMat = new THREE.MeshStandardMaterial({ color: '#0f292e', roughness: 0.45, metalness: 0.55 });
-    const nodeGlowMat = new THREE.MeshBasicMaterial({ color: '#22d3ee' });
-    const leafMat = new THREE.MeshStandardMaterial({
-      color: '#14b8a6',
-      emissive: '#0d9488',
-      emissiveIntensity: 0.45,
-      side: THREE.DoubleSide
-    });
+    // Sculpted Graceful Curved Cyber-Bamboo Groves near DeepSeek (+45°) & Qwen (+135°)!
     const bambooCenters = [
       { a: Math.PI * 0.18, r: 82 },
       { a: Math.PI * 0.32, r: 84 },
@@ -511,33 +509,12 @@ export class CathedralRenaissanceEngine {
       { a: Math.PI * 0.82, r: 84 }
     ];
     bambooCenters.forEach((bc, gIdx) => {
-      for (let s = 0; s < 6; s++) {
-        const bx = Math.cos(bc.a) * bc.r + Math.cos(s * 1.1) * 3.8;
-        const bz = Math.sin(bc.a) * bc.r + Math.sin(s * 1.1) * 3.8;
-        const h = 7.5 + ((gIdx * 3 + s) % 4) * 2.2;
-        const bamboo = new THREE.Group();
+      for (let s = 0; s < 5; s++) {
+        const bx = Math.cos(bc.a) * bc.r + Math.cos(s * 1.25) * 3.8;
+        const bz = Math.sin(bc.a) * bc.r + Math.sin(s * 1.25) * 3.8;
+        const h = 7.2 + ((gIdx * 3 + s) % 4) * 2.1;
+        const bamboo = buildSculptedCyberBambooStalk(h, gIdx * 2.3 + s * 1.1, goldMat);
         bamboo.position.set(bx, 0, bz);
-        const segs = 4;
-        for (let k = 0; k < segs; k++) {
-          const segH = h / segs;
-          const cyl = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.11 - k * 0.015, 0.13 - k * 0.015, segH - 0.08, 8),
-            stalkMat
-          );
-          cyl.position.y = k * segH + segH * 0.5;
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13 - k * 0.014, 0.025, 6, 12), nodeGlowMat);
-          ring.rotation.x = Math.PI / 2;
-          ring.position.y = (k + 1) * segH;
-          bamboo.add(cyl, ring);
-        }
-        // Tapered luminous bamboo leaves at crown
-        for (let lf = 0; lf < 4; lf++) {
-          const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 1.85), leafMat);
-          const la = (lf * Math.PI) / 2 + s;
-          leaf.position.set(Math.cos(la) * 0.65, h - 0.5, Math.sin(la) * 0.65);
-          leaf.rotation.set(0.65, la, 0.4);
-          bamboo.add(leaf);
-        }
         grp.add(bamboo);
         this.bambooStalks.push({ group: bamboo, phase: gIdx * 1.7 + s * 0.8 });
       }
@@ -554,89 +531,65 @@ export class CathedralRenaissanceEngine {
     });
     grp.add(makeSectorApron(Math.PI * 0.375, Math.PI * 0.625, 41.0, 143.0, marsMat, 0.036));
 
-    // Twin Steel Starship Launch Gantry Towers flanking xAI Grok!
+    // Twin Sculpted Industrial Mars Starship Gantry Towers + Stainless Rockets flanking xAI Grok!
     const xaiAltar = this.world.altars.get('xai');
     if (xaiAltar) {
-      const steelMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.85, roughness: 0.35 });
-      const beaconMat = new THREE.MeshBasicMaterial({ color: '#f97316' });
-      const mistMat = new THREE.MeshBasicMaterial({
-        color: '#bae6fd',
-        transparent: true,
-        opacity: 0.24,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide
-      });
-      [-11.5, 11.5].forEach((side, idx) => {
-        const tower = new THREE.Group();
+      const mats = { stoneMat, darkMat: this.world.darkBasaltMat, goldMat };
+      [-12.5, 12.5].forEach((side, idx) => {
+        const { tower, mist } = buildSculptedStarshipGantry(side, mats);
         const tPos = xaiAltar.position
           .clone()
           .addScaledVector(xaiAltar.tangentDir, side)
           .addScaledVector(xaiAltar.inwardDir, -2.5);
         tower.position.set(tPos.x, 0, tPos.z);
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(2.4, 21, 2.4), new THREE.MeshBasicMaterial({ color: '#64748b', wireframe: true }));
-        frame.position.y = 10.5;
-        const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 21, 8), steelMat);
-        spine.position.y = 10.5;
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.6, 0.6), steelMat);
-        arm.position.set(side > 0 ? -2.0 : 2.0, 17.5, 0);
-        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), beaconMat);
-        beacon.position.y = 21.4;
-        const mist = new THREE.Mesh(new THREE.ConeGeometry(2.6, 5.5, 14, 1, true), mistMat.clone());
-        mist.position.y = 2.7;
-        tower.add(frame, spine, arm, beacon, mist);
         grp.add(tower);
         this.gantryMists.push({ mesh: mist, phase: idx * 2.1 });
       });
     }
 
-    // Sector 3: 6 Cozy Edge-Model Nomad Campgrounds around the Outer Ring (Mac Mini Clusters + Campfires!)
-    const tentMat = new THREE.MeshStandardMaterial({ color: '#d6bfa3', roughness: 0.85 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.88 });
-    const aluMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.88, roughness: 0.22 });
-    const fireCoreMat = new THREE.MeshBasicMaterial({ color: '#fb923c' });
-    const fireTipMat = new THREE.MeshBasicMaterial({ color: '#fde047' });
-
+    // Sector 3: 6 Lush HD-2D Illustrated Edge-Model Nomad Campgrounds around the Outer Ring!
+    const campTex = this.loader.load('./assets/nomad_camp.png?v=10.0.0');
+    campTex.colorSpace = THREE.SRGBColorSpace;
+    campTex.anisotropy = 8;
+    const campMat = new THREE.MeshBasicMaterial({
+      map: campTex,
+      transparent: true,
+      alphaTest: 0.08,
+      side: THREE.DoubleSide
+    });
+    this.nomadCampPivots = [];
     for (let c = 0; c < 6; c++) {
       const a = -Math.PI * 0.85 + c * ((Math.PI * 2) / 6);
-      const r = 102;
-      const camp = new THREE.Group();
-      camp.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-      camp.rotation.y = -a + Math.PI / 2;
+      const r = 104;
+      const cx = Math.cos(a) * r;
+      const cz = Math.sin(a) * r;
+      const campRoot = new THREE.Group();
+      campRoot.position.set(cx, 0.02, cz);
 
-      // Cozy A-frame geeks' tent
-      const tent = new THREE.Mesh(new THREE.ConeGeometry(2.6, 2.9, 4), tentMat);
-      tent.position.set(-2.6, 1.45, -1.2);
-      tent.rotation.y = Math.PI / 4;
-      camp.add(tent);
+      // Warm campfire amber ground glow pool
+      const glowPool = new THREE.Mesh(
+        new THREE.CircleGeometry(4.2, 28),
+        new THREE.MeshBasicMaterial({
+          map: createSoftCircleTexture('#f59e0b', '#fef08a'),
+          transparent: true,
+          opacity: 0.42,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      glowPool.rotation.x = -Math.PI / 2;
+      glowPool.position.y = 0.05;
+      campRoot.add(glowPool);
 
-      // Wooden crate with a cute stack of 3 Silver "Mac Mini" local-LLM nodes!
-      const crate = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 1.1), woodMat);
-      crate.position.set(2.2, 0.45, -0.6);
-      camp.add(crate);
-      for (let m = 0; m < 3; m++) {
-        const mini = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.76), aluMat);
-        mini.position.set(2.2, 0.98 + m * 0.19, -0.6);
-        const led = new THREE.Mesh(
-          new THREE.BoxGeometry(0.08, 0.05, 0.04),
-          new THREE.MeshBasicMaterial({ color: '#4ade80' })
-        );
-        led.position.set(2.46, 0.98 + m * 0.19, -0.2);
-        camp.add(mini, led);
-      }
-
-      // Warm crackling campfire ring
-      const stones = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.16, 6, 10), stoneMat);
-      stones.rotation.x = Math.PI / 2;
-      stones.position.y = 0.12;
-      const flame1 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.25, 7), fireCoreMat);
-      flame1.position.y = 0.65;
-      const flame2 = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.85, 6), fireTipMat);
-      flame2.position.y = 0.75;
-      camp.add(stones, flame1, flame2);
-
-      grp.add(camp);
-      this.campfires.push({ flame1, flame2, phase: c * 1.4 });
+      const pivot = new THREE.Group();
+      const ch = 5.4;
+      const cw = ch * (760 / 558);
+      const standee = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), campMat);
+      standee.position.y = ch * 0.48;
+      pivot.add(standee);
+      campRoot.add(pivot);
+      grp.add(campRoot);
+      this.nomadCampPivots.push({ pivot, glowPool, worldPos: new THREE.Vector3(cx, 0.02, cz), phase: c * 1.4 });
     }
 
     this.scene.add(grp);
@@ -652,26 +605,16 @@ export class CathedralRenaissanceEngine {
     const burntGpuMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.75, metalness: 0.55 });
 
     this.world.altarList.forEach((altar) => {
-      // A. PROSPERITY KIT (Rises gracefully when shrine enters Top 3!)
+      // A. PROSPERITY KIT (Sculpted Fluted Egyptian-Gothic Triumph Obelisks rise when Top 3!)
       const prosperGroup = new THREE.Group();
-      prosperGroup.position.y = -7.5; // hidden underground until Top 3
+      prosperGroup.position.y = -7.8; // hidden underground until Top 3
       const obelisks = [];
+      const obMats = { stoneMat: this.world.cathedralStoneMat, darkMat: this.world.darkBasaltMat, goldMat };
       [-6.8, 6.8].forEach((ox) => {
-        const ob = new THREE.Group();
-        ob.position.set(ox, 0, -1.2);
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.58, 6.2, 6), goldMat);
-        shaft.position.y = 3.1;
-        const tip = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.56, 0),
-          new THREE.MeshBasicMaterial({ color: altar.vendor.secondaryColor || '#fde047' })
-        );
-        tip.position.y = 6.9;
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.06, 8, 24), goldMat);
-        ring.position.y = 6.9;
-        ring.rotation.x = Math.PI / 2.4;
-        ob.add(shaft, tip, ring);
-        prosperGroup.add(ob);
-        obelisks.push({ ob, tip, ring });
+        const built = buildSculptedTop3Obelisk(altar.vendor.secondaryColor || '#fde047', obMats);
+        built.ob.position.set(ox, 0, -1.2);
+        prosperGroup.add(built.ob);
+        obelisks.push(built);
       });
       altar.group.add(prosperGroup);
 
@@ -988,112 +931,19 @@ export class CathedralRenaissanceEngine {
     crypt.add(returnPad, returnBeam, returnSign);
     this.cryptReturnSign = returnSign;
 
-    // 4 LEGENDARY "ERA TEARS" LEGACY AI RELIC DISPLAY PEDESTALS!
-    const glassDomeMat = new THREE.MeshBasicMaterial({
-      color: '#bae6fd',
-      transparent: true,
-      opacity: 0.11,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    const crtTex = createCRTMonitorTexture();
-
+    // 4 LEGENDARY "ERA TEARS" LEGACY AI RELIC DISPLAY PEDESTALS (Victorian Glass Cloches + High-Craft Relics!)
+    const relicMats = { stoneMat, darkMat, goldMat };
     CRYPT_RELICS.forEach((rel) => {
       const rx = Math.cos(rel.angle) * 12.5;
       const rz = Math.sin(rel.angle) * 12.5;
-      const ped = new THREE.Group();
+      const { ped, artifact } = buildSculptedCryptRelicPedestal(rel, relicMats, this.loader);
       ped.position.set(rx, 0, rz);
       ped.lookAt(0, 0, 0);
-
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 2.15, 1.35, 24), stoneMat);
-      base.position.y = 0.68;
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.88, 0.07, 8, 32), goldMat);
-      rim.rotation.x = Math.PI / 2;
-      rim.position.y = 1.36;
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.75, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), glassDomeMat);
-      dome.position.y = 1.38;
-      ped.add(base, rim, dome);
-
-      const artifact = new THREE.Group();
-      artifact.position.y = 2.15;
-
-      if (rel.id === 'gtx1080ti') {
-        // Sculpted Silver/Emerald GTX 1080 Ti Founder Card + sparking glow!
-        const card = new THREE.Mesh(
-          new THREE.BoxGeometry(2.1, 0.92, 0.34),
-          new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.22 })
-        );
-        const greenStrip = new THREE.Mesh(
-          new THREE.BoxGeometry(1.1, 0.14, 0.38),
-          new THREE.MeshBasicMaterial({ color: '#4ade80' })
-        );
-        greenStrip.position.y = 0.36;
-        const blower = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.32, 0.32, 0.38, 16),
-          new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.8, roughness: 0.3 })
-        );
-        blower.rotation.x = Math.PI / 2;
-        blower.position.x = 0.52;
-        artifact.add(card, greenStrip, blower);
-      } else if (rel.id === 'gpt35') {
-        // Chunky Retro Beige CRT Monitor displaying 2021 Knowledge Cutoff!
-        const shell = new THREE.Mesh(
-          new THREE.BoxGeometry(1.75, 1.45, 1.35),
-          new THREE.MeshStandardMaterial({ color: '#d6ccb8', roughness: 0.78 })
-        );
-        const screen = new THREE.Mesh(
-          new THREE.PlaneGeometry(1.42, 1.08),
-          new THREE.MeshBasicMaterial({ map: crtTex })
-        );
-        screen.position.set(0, 0.04, 0.69);
-        const kb = new THREE.Mesh(
-          new THREE.BoxGeometry(1.5, 0.14, 0.52),
-          new THREE.MeshStandardMaterial({ color: '#cfc4ad', roughness: 0.8 })
-        );
-        kb.position.set(0, -0.72, 0.85);
-        artifact.add(shell, screen, kb);
-      } else if (rel.id === 'bert') {
-        // Ornate Bronze Attention Sarcophagus wrapped in glowing chains!
-        const coffin = new THREE.Mesh(
-          new THREE.BoxGeometry(1.25, 0.72, 2.2),
-          new THREE.MeshStandardMaterial({ color: '#b45309', metalness: 0.78, roughness: 0.32 })
-        );
-        const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 2.24, 6), goldMat);
-        lid.rotation.x = Math.PI / 2;
-        lid.position.y = 0.35;
-        const chain1 = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.06, 6, 20), new THREE.MeshBasicMaterial({ color: '#fde047' }));
-        chain1.position.z = -0.45;
-        const chain2 = chain1.clone();
-        chain2.position.z = 0.45;
-        artifact.add(coffin, lid, chain1, chain2);
-      } else {
-        // Llama-1 65B BitTorrent Magnet Basalt Stele!
-        const slab = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.95, 0.35), darkMat);
-        const magnet = new THREE.Mesh(
-          new THREE.TorusGeometry(0.45, 0.12, 8, 20, Math.PI),
-          new THREE.MeshBasicMaterial({ color: '#38bdf8' })
-        );
-        magnet.position.set(0, 0.15, 0.2);
-        magnet.rotation.z = Math.PI;
-        artifact.add(slab, magnet);
-      }
-
-      ped.add(artifact);
-
-      // Engraved Museum Sign
-      const plaque = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.8, 0.82),
-        new THREE.MeshBasicMaterial({
-          map: createPlaqueCanvas(rel.titleZh, rel.subZh, rel.color)
-        })
-      );
-      plaque.position.set(0, 0.72, 2.22);
-      ped.add(plaque);
-
       crypt.add(ped);
       this.cryptRelicMeshes.push({
         relic: rel,
         artifact,
+        isStandee: rel.id === 'gtx1080ti' || rel.id === 'gpt35',
         worldPos: new THREE.Vector3(rx, -14.0, rz)
       });
     });
@@ -1603,6 +1453,13 @@ export class CathedralRenaissanceEngine {
       cf.flame1.scale.set(1, f, 1);
       cf.flame2.scale.set(1, 0.8 + Math.cos(elapsed * 17 + cf.phase) * 0.25, 1);
     }
+    if (this.nomadCampPivots && cameraPos) {
+      for (let i = 0; i < this.nomadCampPivots.length; i++) {
+        const nc = this.nomadCampPivots[i];
+        nc.pivot.lookAt(cameraPos.x, 0.02, cameraPos.z);
+        nc.glowPool.material.opacity = 0.34 + Math.sin(elapsed * 9 + nc.phase) * 0.1;
+      }
+    }
     for (let i = 0; i < this.gantryMists.length; i++) {
       const gm = this.gantryMists[i];
       gm.mesh.material.opacity = 0.16 + Math.sin(elapsed * 2.5 + gm.phase) * 0.08;
@@ -1661,8 +1518,12 @@ export class CathedralRenaissanceEngine {
     });
     for (let i = 0; i < this.cryptRelicMeshes.length; i++) {
       const item = this.cryptRelicMeshes[i];
-      item.artifact.rotation.y = elapsed * 0.65 + i;
-      item.artifact.position.y = 2.18 + Math.sin(elapsed * 2.2 + i) * 0.1;
+      if (item.isStandee && cameraPos) {
+        item.artifact.lookAt(cameraPos.x, -11.25, cameraPos.z);
+      } else {
+        item.artifact.rotation.y = elapsed * 0.65 + i;
+      }
+      item.artifact.position.y = 2.75 + Math.sin(elapsed * 2.1 + i) * 0.09;
     }
     if (this.cryptReturnSign && cameraPos) {
       this.cryptReturnSign.lookAt(cameraPos.x, -10.4, cameraPos.z);

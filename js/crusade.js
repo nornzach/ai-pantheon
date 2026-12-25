@@ -1,6 +1,6 @@
 import { getLang, getVendorLocalized } from './i18n.js';
 import { soundEngine } from './audio.js?v=9.0.0';
-import { WEATHER_MODES } from './renaissance.js?v=9.0.0';
+import { WEATHER_MODES } from './renaissance.js?v=10.0.0';
 
 // ============================================================================
 // CRUSADE ENGINE v5.0 — PERSISTENT SAVE & HISTORY · FIRST-PERSON ACTION LOOP

@@ -1,7 +1,7 @@
 import { getLang } from './i18n.js';
 import { soundEngine } from './audio.js?v=9.0.0';
-import { AI_TIMELINE_EVENTS } from './wonders.js?v=9.0.0';
-import { CRYPT_RELICS } from './renaissance.js?v=9.0.0';
+import { AI_TIMELINE_EVENTS } from './wonders.js?v=10.0.0';
+import { CRYPT_RELICS } from './renaissance.js?v=10.0.0';
 
 // ============================================================================
 // ACT IV — SILICON CODEX MUSEUM · PHOTO POSTCARD MODE · LIVING SKY (ROUNDS 16–17)

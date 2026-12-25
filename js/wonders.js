@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { getLang } from './i18n.js';
 import { soundEngine } from './audio.js?v=9.0.0';
+import {
+  buildSculptedTimelineLectern,
+  buildSculptedTowerOfBabel
+} from './sculpts.js?v=10.0.0';
 
 // ============================================================================
 // ACT II — POETIC SYMBOLIC ARCHITECTURE & LIVING ATMOSPHERE (ROUNDS 6–10)
@@ -231,104 +235,39 @@ export class CathedralWondersEngine {
   // ROUND 6: DYNAMIC HORIZON SILICON TOWER OF BABEL
   // ============================================================================
   buildTowerOfBabel() {
-    const root = new THREE.Group();
-    root.position.set(0, -10, -245); // Towering heroically behind the northern rim across the cloud sea!
-
-    const stoneMat = this.world.darkBasaltMat;
-    const goldMat = this.world.imperialGoldMat;
-    const runeTex = createBabelRuneBandTexture();
-    const runeMat = new THREE.MeshBasicMaterial({
-      map: runeTex,
-      transparent: true,
-      opacity: 0.88,
-      side: THREE.DoubleSide
-    });
-
-    const tiers = [];
-    for (let i = 0; i < 7; i++) {
-      const rBot = 24 - i * 2.6;
-      const rTop = 21.5 - i * 2.5;
-      const h = 22;
-      const tierGrp = new THREE.Group();
-      tierGrp.position.y = i * 21;
-
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, 16), stoneMat);
-      body.position.y = h * 0.5;
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(rTop + 0.3, 0.45, 8, 32), goldMat);
-      rim.rotation.x = Math.PI / 2;
-      rim.position.y = h;
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(rTop + 1.1, rTop + 1.1, 3.8, 24, 1, true), runeMat);
-      band.position.y = h * 0.65;
-
-      tierGrp.add(body, rim, band);
-      root.add(tierGrp);
-      tiers.push({ tierGrp, band, dir: i % 2 === 0 ? 1 : -1 });
-    }
-
-    const spireBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.2, 4.2, 160, 16, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: '#fde047',
-        transparent: true,
-        opacity: 0.24,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        depthWrite: false
-      })
+    const loader = new THREE.TextureLoader();
+    return buildSculptedTowerOfBabel(
+      {
+        stoneMat: this.world.cathedralStoneMat,
+        darkMat: this.world.darkBasaltMat,
+        goldMat: this.world.imperialGoldMat
+      },
+      loader,
+      createBabelRuneBandTexture(),
+      null
     );
-    spireBeam.position.y = 215;
-    root.add(spireBeam);
-
-    return { root, tiers, spireBeam, currentScaleY: 0.55 };
   }
 
   // ============================================================================
-  // ROUND 7: 1950 → 2026 WALKABLE AI TIMELINE PROMENADE (8 Glass History Tablets)
+  // ROUND 7: 1950 → 2026 WALKABLE AI TIMELINE PROMENADE (8 Art-Deco Museum Lecterns!)
   // ============================================================================
   buildTimelinePromenade() {
-    const goldMat = this.world.imperialGoldMat;
-    const stoneMat = this.world.cathedralStoneMat;
+    const mats = {
+      stoneMat: this.world.cathedralStoneMat,
+      darkMat: this.world.darkBasaltMat,
+      goldMat: this.world.imperialGoldMat
+    };
     const items = [];
 
-    // Placed neatly along the outer Mirror Lake promenade (R = 42.6m) BETWEEN the 8 bridges!
     AI_TIMELINE_EVENTS.forEach((ev, idx) => {
       const a = -Math.PI / 2 + Math.PI / 8 + (idx * Math.PI * 2) / 8;
       const r = 42.6;
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
 
-      const grp = new THREE.Group();
+      const { grp, halo } = buildSculptedTimelineLectern(createTimelineTabletTexture(ev), mats);
       grp.position.set(x, 0.04, z);
       grp.rotation.y = Math.atan2(-x, -z);
-
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 0.45, 16), stoneMat);
-      base.position.y = 0.22;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.35, 3.05, 0.14), goldMat);
-      frame.position.y = 2.05;
-      const face = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.15, 2.85),
-        new THREE.MeshBasicMaterial({ map: createTimelineTabletTexture(ev), side: THREE.DoubleSide })
-      );
-      face.position.set(0, 2.05, 0.09);
-      const faceBack = face.clone();
-      faceBack.position.z = -0.09;
-      faceBack.rotation.y = Math.PI;
-
-      const halo = new THREE.Mesh(
-        new THREE.RingGeometry(1.2, 1.42, 28),
-        new THREE.MeshBasicMaterial({
-          color: '#38bdf8',
-          transparent: true,
-          opacity: 0.42,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
-        })
-      );
-      halo.rotation.x = -Math.PI / 2;
-      halo.position.y = 0.06;
-
-      grp.add(base, frame, face, faceBack, halo);
       this.scene.add(grp);
       items.push({ ev, idx, group: grp, halo, pos: new THREE.Vector3(x, 0.04, z) });
     });
@@ -336,19 +275,24 @@ export class CathedralWondersEngine {
   }
 
   // ============================================================================
-  // ROUND 8: 3 ETHEREAL "HALLUCINATION MIRAGE" FLOATING ISLES
+  // ROUND 8: 3 ETHEREAL "HALLUCINATION MIRAGE" FLOATING ISLES (Sculpted Fine-Art!)
   // ============================================================================
   buildHallucinationMirages() {
+    const loader = new THREE.TextureLoader();
+    const handTex = loader.load('./assets/mirage_hand.png?v=10.0.0');
+    handTex.colorSpace = THREE.SRGBColorSpace;
+    handTex.anisotropy = 8;
+
     const mirageConfigs = [
       {
         id: 'six_fingers',
         angle: -Math.PI * 0.35,
         r: 86,
         y: 11.5,
-        labelZh: '🖐️ 完美六指黄金雕像 (幻觉蜃景)',
-        labelEn: '🖐️ "Anatomically Correct" 6-Finger Hand',
-        apologyZh: '💨 「抱歉，那座六指雕像是我以 99.7% 置信度编造的视觉幻觉！」（+35 信仰）',
-        apologyEn: '💨 "Apologies, I hallucinated that 6-fingered statue with 99.7% confidence!" (+35 Faith)'
+        labelZh: '🏛️ 大理石金缮手掌幻觉雕塑',
+        labelEn: '🏛️ Marble Kintsugi Hand Mirage',
+        apologyZh: '💨 「抱歉，那座大理石雕塑是我以 99.7% 置信度编造的视觉幻觉！」（+35 信仰）',
+        apologyEn: '💨 "Apologies, I hallucinated that marble sculpture with 99.7% confidence!" (+35 Faith)'
       },
       {
         id: 'escher_stairs',
@@ -373,58 +317,78 @@ export class CathedralWondersEngine {
     ];
 
     const list = [];
+    const goldMat = this.world.imperialGoldMat;
     mirageConfigs.forEach((cfg) => {
       const grp = new THREE.Group();
       const x = Math.cos(cfg.angle) * cfg.r;
       const z = Math.sin(cfg.angle) * cfg.r;
       grp.position.set(x, cfg.y, z);
 
-      const ghostMat = new THREE.MeshBasicMaterial({
-        color: '#e879f9',
-        transparent: true,
-        opacity: 0.48,
-        wireframe: false,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
+      const crystalRockMat = new THREE.MeshStandardMaterial({
+        color: '#2e1065',
+        emissive: '#7e22ce',
+        emissiveIntensity: 0.42,
+        roughness: 0.25,
+        metalness: 0.55
       });
-      const wireMat = new THREE.MeshBasicMaterial({
-        color: '#fde047',
+      const marbleGhostMat = new THREE.MeshStandardMaterial({
+        color: '#f5f3ff',
+        emissive: '#a855f7',
+        emissiveIntensity: 0.35,
+        roughness: 0.22,
+        metalness: 0.25,
         transparent: true,
-        opacity: 0.62,
-        wireframe: true
+        opacity: 0.85
       });
 
-      // Floating island base rock
-      const rock = new THREE.Mesh(new THREE.ConeGeometry(4.2, 3.8, 7), ghostMat);
+      // Sculpted faceted floating crystal archipelago plinth + gilded rim!
+      const rock = new THREE.Mesh(new THREE.ConeGeometry(3.8, 4.2, 8), crystalRockMat);
       rock.rotation.x = Math.PI;
-      rock.position.y = -1.9;
-      grp.add(rock);
+      rock.position.y = -2.1;
+      const topDisc = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.8, 0.38, 16), goldMat);
+      topDisc.position.y = 0.1;
+      grp.add(rock, topDisc);
 
+      let handPivot = null;
       if (cfg.id === 'six_fingers') {
-        const palm = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 0.7), ghostMat);
-        palm.position.y = 1.6;
-        grp.add(palm);
-        // 6 unmistakable surreal fingers!
-        for (let f = 0; f < 6; f++) {
-          const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 2.2 + (f % 2) * 0.4, 8), wireMat);
-          finger.position.set(-1.25 + f * 0.5, 3.5, 0);
-          finger.rotation.z = (2.5 - f) * 0.08;
-          grp.add(finger);
-        }
+        handPivot = new THREE.Group();
+        handPivot.position.y = 0.3;
+        const hh = 6.2;
+        const hw = hh * (377 / 760);
+        const standee = new THREE.Mesh(
+          new THREE.PlaneGeometry(hw, hh),
+          new THREE.MeshBasicMaterial({ map: handTex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide })
+        );
+        standee.position.y = hh * 0.5;
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.07, 8, 42), goldMat);
+        halo.position.set(0, 3.4, -0.15);
+        handPivot.add(standee, halo);
+        grp.add(handPivot);
       } else if (cfg.id === 'escher_stairs') {
-        for (let s = 0; s < 10; s++) {
-          const step = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.35, 0.8), s % 2 === 0 ? ghostMat : wireMat);
-          const sa = (s / 10) * Math.PI * 2;
-          step.position.set(Math.cos(sa) * 2.4, 0.6 + s * 0.45, Math.sin(sa) * 2.4);
+        // Refined Spiral Marble Temple Staircase with gilded handrails!
+        for (let s = 0; s < 14; s++) {
+          const sa = (s / 14) * Math.PI * 2;
+          const step = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.26, 0.72), marbleGhostMat);
+          step.position.set(Math.cos(sa) * 2.1, 0.45 + s * 0.36, Math.sin(sa) * 2.1);
           step.rotation.y = -sa;
-          grp.add(step);
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.9, 6), goldMat);
+          post.position.set(Math.cos(sa) * 2.95, 0.9 + s * 0.36, Math.sin(sa) * 2.95);
+          grp.add(step, post);
         }
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.14, 8, 28, Math.PI), goldMat);
+        arch.position.y = 5.4;
+        grp.add(arch);
       } else {
-        const ob = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.5, 6.2, 4), wireMat);
-        ob.position.y = 3.1;
-        const orb = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), ghostMat);
-        orb.position.y = 7.0;
-        grp.add(ob, orb);
+        // Shattered Levitating Holographic Monolith with Orbiting Gold Rings!
+        const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.35, 3.2, 6), marbleGhostMat);
+        lower.position.y = 1.8;
+        const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.88, 2.4, 6), goldMat);
+        upper.position.set(0.25, 5.1, 0);
+        upper.rotation.z = -0.18;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.07, 8, 36), goldMat);
+        ring.position.y = 3.8;
+        ring.rotation.x = Math.PI / 2.6;
+        grp.add(lower, upper, ring);
       }
 
       const sign = new THREE.Mesh(
@@ -436,13 +400,14 @@ export class CathedralWondersEngine {
           side: THREE.DoubleSide
         })
       );
-      sign.position.y = 6.2;
+      sign.position.y = 7.4;
       grp.add(sign);
 
       this.scene.add(grp);
       list.push({
         cfg,
         group: grp,
+        handPivot,
         sign,
         respawnTimer: 0,
         dissolved: false
@@ -505,6 +470,8 @@ export class CathedralWondersEngine {
     this.babel.tiers.forEach((t) => {
       t.band.rotation.y += dt * 0.22 * t.dir;
     });
+    if (this.babel.ast1) this.babel.ast1.rotation.y += dt * 0.45;
+    if (this.babel.ast2) this.babel.ast2.rotation.x -= dt * 0.35;
     this.babel.spireBeam.material.opacity = 0.14 + Math.sin(elapsed * 1.6) * 0.08 + (this.babel.currentScaleY - 0.45) * 0.18;
 
     // 2. Round 7: 1950→2026 Walkable AI Timeline Proximity Discovery + Pentatonic Chime!
@@ -549,8 +516,12 @@ export class CathedralWondersEngine {
         continue;
       }
       m.group.position.y = m.cfg.y + Math.sin(elapsed * 1.4 + i * 2.1) * 1.2;
-      m.group.rotation.y += dt * 0.28;
-      if (cameraPos) m.sign.lookAt(cameraPos.x, m.group.position.y + 6.2, cameraPos.z);
+      if (m.handPivot && cameraPos) {
+        m.handPivot.lookAt(cameraPos.x, m.group.position.y + 0.3, cameraPos.z);
+      } else {
+        m.group.rotation.y += dt * 0.28;
+      }
+      if (cameraPos) m.sign.lookAt(cameraPos.x, m.group.position.y + 7.4, cameraPos.z);
 
       if (avatar?.active && !avatar.inCrypt) {
         const d = Math.hypot(avatar.pos.x - m.group.position.x, avatar.pos.z - m.group.position.z);

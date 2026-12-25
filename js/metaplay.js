@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { getLang } from './i18n.js';
 import { soundEngine } from './audio.js?v=9.0.0';
+import {
+  buildSculptedTrolleyInstallation,
+  buildSculptedTimeCapsuleShrine,
+  buildSculptedAlchemyForge
+} from './sculpts.js?v=10.0.0';
 
 // ============================================================================
 // ACT III — INTERACTIVE MEANING, SATIRE & META-DEPTH (ROUNDS 11–15)
@@ -200,63 +205,14 @@ export class MetaPlayEngine {
   // ROUND 11: AI ALIGNMENT TROLLEY PROBLEM TRACK
   // ============================================================================
   buildTrolleyInstallation() {
-    const root = new THREE.Group();
-    root.position.copy(this.trolleyPos);
-    root.rotation.y = Math.atan2(-this.trolleyPos.x, -this.trolleyPos.z);
-
-    const goldMat = this.world.imperialGoldMat;
-    const trackAMat = new THREE.MeshBasicMaterial({ color: '#22d3ee' });
-    const trackBMat = new THREE.MeshBasicMaterial({ color: '#f59e0b' });
-
-    const curveA = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.16, -6.5),
-      new THREE.Vector3(0, 0.16, -1.0),
-      new THREE.Vector3(-2.6, 0.16, 3.2),
-      new THREE.Vector3(-4.2, 0.16, 6.8)
-    ]);
-    const curveB = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.16, -6.5),
-      new THREE.Vector3(0, 0.16, -1.0),
-      new THREE.Vector3(2.6, 0.16, 3.2),
-      new THREE.Vector3(4.2, 0.16, 6.8)
-    ]);
-
-    const railA = new THREE.Mesh(new THREE.TubeGeometry(curveA, 28, 0.14, 6, false), trackAMat);
-    const railB = new THREE.Mesh(new THREE.TubeGeometry(curveB, 28, 0.14, 6, false), trackBMat);
-
-    // Physical Switch Lever Post!
-    const leverPivot = new THREE.Group();
-    leverPivot.position.set(1.65, 0.2, -1.0);
-    const leverBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 0.4, 12), this.world.darkBasaltMat);
-    const leverRod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.85, 8), goldMat);
-    leverRod.position.y = 0.92;
-    const leverKnob = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ color: '#ef4444' }));
-    leverKnob.position.y = 1.9;
-    leverPivot.add(leverBase, leverRod, leverKnob);
-
-    // Animated Miniature Glowing Cyber-Tram!
-    const tram = new THREE.Group();
-    const tramBody = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.05, 2.15), goldMat);
-    tramBody.position.y = 0.65;
-    const tramGlass = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 0.42, 1.65),
-      new THREE.MeshBasicMaterial({ color: '#7dd3fc' })
-    );
-    tramGlass.position.y = 0.85;
-    const headlamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: '#fef08a' }));
-    headlamp.position.set(0, 0.55, 1.12);
-    tram.add(tramBody, tramGlass, headlamp);
-
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.6, 1.02),
-      new THREE.MeshBasicMaterial({
-        map: createSignCanvas('🎲 AI 对齐电车难题', '按 [E] 拉动道岔拉杆 · 抉择硅基伦理！', '#f59e0b')
-      })
-    );
-    sign.position.set(0, 3.8, -1.0);
-
-    root.add(railA, railB, leverPivot, tram, sign);
-    return { root, curveA, curveB, leverPivot, tram, sign };
+    const built = buildSculptedTrolleyInstallation({
+      stoneMat: this.world.cathedralStoneMat,
+      darkMat: this.world.darkBasaltMat,
+      goldMat: this.world.imperialGoldMat
+    });
+    built.root.position.copy(this.trolleyPos);
+    built.root.rotation.y = Math.atan2(-this.trolleyPos.x, -this.trolleyPos.z);
+    return built;
   }
 
   openTrolleyDilemmaModal() {
@@ -324,36 +280,14 @@ export class MetaPlayEngine {
   // ROUND 12: TIME-CAPSULE MAILBOX (LETTER TO AGI 2030)
   // ============================================================================
   buildTimeCapsuleMailbox() {
-    const root = new THREE.Group();
-    root.position.copy(this.mailboxPos);
-    root.rotation.y = Math.atan2(-this.mailboxPos.x, -this.mailboxPos.z);
-
-    const goldMat = this.world.imperialGoldMat;
-    const crystalMat = new THREE.MeshStandardMaterial({
-      color: '#38bdf8',
-      emissive: '#0284c7',
-      emissiveIntensity: 0.72,
-      roughness: 0.14,
-      metalness: 0.45
+    const built = buildSculptedTimeCapsuleShrine({
+      stoneMat: this.world.cathedralStoneMat,
+      darkMat: this.world.darkBasaltMat,
+      goldMat: this.world.imperialGoldMat
     });
-
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.25, 1.4, 16), this.world.cathedralStoneMat);
-    ped.position.y = 0.7;
-    const box = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 1), crystalMat);
-    box.position.y = 2.65;
-    const orbit = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.065, 8, 36), goldMat);
-    orbit.position.y = 2.65;
-    orbit.rotation.x = Math.PI / 2.5;
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.5, 0.98),
-      new THREE.MeshBasicMaterial({
-        map: createSignCanvas('📮 写给 2030 年 AGI 的信', '按 [E] 封存跨时空星瓶 · 永久环绕圣城', '#7dd3fc')
-      })
-    );
-    sign.position.set(0, 4.75, 0);
-
-    root.add(ped, box, orbit, sign);
-    return { root, box, orbit };
+    built.root.position.copy(this.mailboxPos);
+    built.root.rotation.y = Math.atan2(-this.mailboxPos.x, -this.mailboxPos.z);
+    return built;
   }
 
   rebuildOrbitingBottles() {
@@ -709,35 +643,14 @@ export class MetaPlayEngine {
   // ROUND 15: PROMPT ALCHEMY FORGE (Combine 2 Prompt Spells!)
   // ============================================================================
   buildPromptAlchemyForge() {
-    const root = new THREE.Group();
-    root.position.copy(this.forgePos);
-    root.rotation.y = Math.atan2(-this.forgePos.x, -this.forgePos.z);
-
-    const goldMat = this.world.imperialGoldMat;
-    const darkMat = this.world.darkBasaltMat;
-    const brewMat = new THREE.MeshBasicMaterial({ color: '#c084fc' });
-
-    const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 1.55, 1.75, 20), darkMat);
-    basin.position.y = 0.88;
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(2.32, 0.14, 8, 32), goldMat);
-    rim.rotation.x = Math.PI / 2;
-    rim.position.y = 1.76;
-    const liquid = new THREE.Mesh(new THREE.CircleGeometry(2.15, 24), brewMat);
-    liquid.rotation.x = -Math.PI / 2;
-    liquid.position.y = 1.72;
-    const ringOrb = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.06, 6, 36), new THREE.MeshBasicMaterial({ color: '#fde047' }));
-    ringOrb.position.y = 3.2;
-    ringOrb.rotation.x = Math.PI / 2.6;
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.6, 1.0),
-      new THREE.MeshBasicMaterial({
-        map: createSignCanvas('🪙 Prompt 炼金炉', '按 [E] 组合 2 条提示词玄学炼出神谕 Buff！', '#c084fc')
-      })
-    );
-    sign.position.set(0, 5.1, 0);
-
-    root.add(basin, rim, liquid, ringOrb, sign);
-    return { root, ringOrb, brewMat };
+    const built = buildSculptedAlchemyForge({
+      stoneMat: this.world.cathedralStoneMat,
+      darkMat: this.world.darkBasaltMat,
+      goldMat: this.world.imperialGoldMat
+    });
+    built.root.position.copy(this.forgePos);
+    built.root.rotation.y = Math.atan2(-this.forgePos.x, -this.forgePos.z);
+    return built;
   }
 
   openPromptAlchemyModal() {
@@ -893,12 +806,17 @@ export class MetaPlayEngine {
     const tan = activeCurve.getTangent(this.trolleyProgress);
     this.trolley.tram.position.copy(pt);
     this.trolley.tram.lookAt(this.trolley.root.localToWorld(pt.clone().add(tan)));
+    if (this.trolley.wheels) {
+      this.trolley.wheels.forEach((w) => { w.rotation.x += dt * 7.5; });
+    }
     const targetLeverZ = this.trolleyTrackBranch === 0 ? 0.42 : -0.42;
     this.trolley.leverPivot.rotation.z += (targetLeverZ - this.trolley.leverPivot.rotation.z) * Math.min(1, dt * 8);
 
-    // 2. Round 12: Mailbox crystal spin + Orbiting Sealed AGI-2030 Star-Bottles!
+    // 2. Round 12: Celestial Astrolabe spin + Orbiting Sealed AGI-2030 Star-Bottles!
     this.mailbox.box.rotation.y = elapsed * 0.9;
     this.mailbox.orbit.rotation.z = elapsed * 1.1;
+    if (this.mailbox.ring1) this.mailbox.ring1.rotation.y = -elapsed * 0.75;
+    if (this.mailbox.ring3) this.mailbox.ring3.rotation.x = elapsed * 0.65;
     for (let i = 0; i < this.orbitingBottles.length; i++) {
       const b = this.orbitingBottles[i];
       const a = b.angle + elapsed * b.speed;
@@ -944,8 +862,11 @@ export class MetaPlayEngine {
       }
     }
 
-    // 5. Round 15: Prompt Alchemy Forge swirl
+    // 5. Round 15: Prompt Alchemy Forge swirl + orbiting ancient spellbooks!
+    this.forge.ringOrb.rotation.x = Math.PI / 2 + Math.sin(elapsed * 1.1) * 0.12;
+    this.forge.ringOrb.rotation.y = Math.cos(elapsed * 0.85) * 0.12;
     this.forge.ringOrb.rotation.z = elapsed * 1.4;
-    this.forge.ringOrb.rotation.y = elapsed * 0.7;
+    if (this.forge.booksGroup) this.forge.booksGroup.rotation.y = -elapsed * 0.6;
+    if (this.forge.vortexMat) this.forge.vortexMat.uniforms.uTime.value = elapsed;
   }
 }

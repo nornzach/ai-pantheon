@@ -14,14 +14,14 @@ import { SanctumEventEngine, generateDynamicChant } from './events.js';
 import { getLang, setLang, t, getVendorLocalized, UI_TEXT } from './i18n.js';
 import { soundEngine } from './audio.js?v=9.0.0';
 import { PlayerAvatarController } from './avatar.js?v=9.1.0';
-import { CrusadeGameController } from './crusade.js?v=9.1.0';
+import { CrusadeGameController } from './crusade.js?v=10.0.0';
 import { ChaosEngine } from './chaos.js?v=9.1.0';
 import { createArtisticStylePass, RENDER_STYLES } from './postfx.js?v=9.0.0';
-import { CathedralRenaissanceEngine, WEATHER_MODES } from './renaissance.js?v=9.0.0';
-import { PhilosophyEngine } from './philosophy.js?v=9.0.0';
-import { CathedralWondersEngine } from './wonders.js?v=9.0.0';
-import { MetaPlayEngine } from './metaplay.js?v=9.1.0';
-import { SiliconCodexController } from './codex.js?v=9.0.0';
+import { CathedralRenaissanceEngine, WEATHER_MODES } from './renaissance.js?v=10.0.0';
+import { PhilosophyEngine } from './philosophy.js?v=10.0.0';
+import { CathedralWondersEngine } from './wonders.js?v=10.0.0';
+import { MetaPlayEngine } from './metaplay.js?v=10.0.0';
+import { SiliconCodexController } from './codex.js?v=10.0.0';
 
 const STORAGE_KEY = 'ai_pantheon_world_json_v3_22vendors';
 

@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { getLang } from './i18n.js';
 import { soundEngine } from './audio.js?v=9.0.0';
+import {
+  buildSculptedAmnesiaWall,
+  buildSculptedConfessional,
+  buildSculptedDistillery
+} from './sculpts.js?v=10.0.0';
 
 // ============================================================================
 // ACT I — LIVING AI PHILOSOPHY & EMERGENT PILGRIM SOCIETY (ROUNDS 1–5)
@@ -523,49 +528,24 @@ export class PhilosophyEngine {
   // ROUND 3: WALL OF CONTEXT AMNESIA & CARVABLE SYSTEM PROMPT
   // ============================================================================
   buildContextAmnesiaWall() {
-    const root = new THREE.Group();
-    root.position.copy(this.wallPos);
-    root.rotation.y = Math.atan2(-this.wallPos.x, -this.wallPos.z);
-
-    const stoneMat = this.world.cathedralStoneMat;
-    const goldMat = this.world.imperialGoldMat;
-
-    const base = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.7, 2.2), stoneMat);
-    base.position.y = 0.35;
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(6.8, 7.6, 0.72), this.world.darkBasaltMat);
-    slab.position.y = 4.4;
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(7.05, 7.85, 0.56), goldMat);
-    trim.position.y = 4.4;
-    root.add(base, trim, slab);
-
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 576;
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.1, 6.8),
-      new THREE.MeshBasicMaterial({ map: tex })
-    );
-    screen.position.set(0, 4.45, 0.39);
-    root.add(screen);
 
-    const glowRing = new THREE.Mesh(
-      new THREE.RingGeometry(4.2, 4.7, 40),
-      new THREE.MeshBasicMaterial({
-        color: '#a78bfa',
-        transparent: true,
-        opacity: 0.45,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      })
+    const built = buildSculptedAmnesiaWall(
+      {
+        stoneMat: this.world.cathedralStoneMat,
+        darkMat: this.world.darkBasaltMat,
+        goldMat: this.world.imperialGoldMat
+      },
+      tex
     );
-    glowRing.rotation.x = -Math.PI / 2;
-    glowRing.position.y = 0.05;
-    root.add(glowRing);
+    built.root.position.copy(this.wallPos);
+    built.root.rotation.y = Math.atan2(-this.wallPos.x, -this.wallPos.z);
 
-    const res = { root, canvas, ctx: canvas.getContext('2d'), tex, glowRing };
+    const res = { root: built.root, canvas, ctx: canvas.getContext('2d'), tex, glowRing: built.glowRing, shards: built.shards };
     this.amnesiaWall = res;
     this.redrawAmnesiaWall(0);
     return res;
@@ -726,44 +706,14 @@ export class PhilosophyEngine {
   // ROUND 4: TURING TEST CONFESSIONAL BOOTH (Reverse Turing Mystery!)
   // ============================================================================
   buildTuringConfessional() {
-    const root = new THREE.Group();
-    root.position.copy(this.confessionalPos);
-    root.rotation.y = Math.atan2(-this.confessionalPos.x, -this.confessionalPos.z);
-
-    const woodMat = new THREE.MeshStandardMaterial({ color: '#3b1d14', roughness: 0.62, metalness: 0.15 });
-    const goldMat = this.world.imperialGoldMat;
-
-    // Gothic Mahogany Confessional Booth with Glowing Golden Lattice Screen!
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 4.1, 2.2), woodMat);
-    cabin.position.y = 2.05;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.25, 1.45, 4), goldMat);
-    roof.position.y = 4.8;
-    roof.rotation.y = Math.PI / 4;
-    const lattice = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.35, 1.75),
-      new THREE.MeshBasicMaterial({ color: '#fde68a', wireframe: true })
-    );
-    lattice.position.set(0, 2.3, 1.13);
-    const glowBack = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.3, 1.7),
-      new THREE.MeshBasicMaterial({
-        color: '#f59e0b',
-        transparent: true,
-        opacity: 0.32,
-        blending: THREE.AdditiveBlending
-      })
-    );
-    glowBack.position.set(0, 2.3, 1.12);
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.9, 0.82),
-      new THREE.MeshBasicMaterial({
-        map: createMonumentPlaque('🪞 图灵测试告白亭', '按 [E] 倾听忏悔：猜TA是AI还是人类！', '#f5cc6c')
-      })
-    );
-    sign.position.set(0, 5.95, 0);
-
-    root.add(cabin, roof, glowBack, lattice, sign);
-    return { root, glowBack };
+    const built = buildSculptedConfessional({
+      stoneMat: this.world.cathedralStoneMat,
+      darkMat: this.world.darkBasaltMat,
+      goldMat: this.world.imperialGoldMat
+    });
+    built.root.position.copy(this.confessionalPos);
+    built.root.rotation.y = Math.atan2(-this.confessionalPos.x, -this.confessionalPos.z);
+    return built;
   }
 
   openTuringConfessional() {
@@ -827,52 +777,14 @@ export class PhilosophyEngine {
   // ROUND 5: SYNTHETIC DATA MODEL-COLLAPSE DISTILLERY (Inbreeding Feedback Loop!)
   // ============================================================================
   buildSyntheticDistillery() {
-    const root = new THREE.Group();
-    root.position.copy(this.distilleryPos);
-    root.rotation.y = Math.atan2(-this.distilleryPos.x, -this.distilleryPos.z);
-
-    const darkMat = this.world.darkBasaltMat;
-    const goldMat = this.world.imperialGoldMat;
-    const vatMat = new THREE.MeshStandardMaterial({
-      color: '#ec4899',
-      emissive: '#db2777',
-      emissiveIntensity: 0.75,
-      transparent: true,
-      opacity: 0.72,
-      roughness: 0.15
+    const built = buildSculptedDistillery({
+      stoneMat: this.world.cathedralStoneMat,
+      darkMat: this.world.darkBasaltMat,
+      goldMat: this.world.imperialGoldMat
     });
-
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.1, 0.9, 24), darkMat);
-    base.position.y = 0.45;
-    const vat = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.85, 5.2, 24), vatMat);
-    vat.position.y = 3.5;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.55, 24), goldMat);
-    cap.position.y = 6.25;
-
-    // Recursive ouroboros tube feeding output right back into its own top input!
-    const loopPts = [
-      new THREE.Vector3(1.85, 2.0, 0),
-      new THREE.Vector3(3.4, 3.6, 0),
-      new THREE.Vector3(2.8, 6.9, 0),
-      new THREE.Vector3(0.4, 6.4, 0)
-    ];
-    const loopTube = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(loopPts), 24, 0.22, 8, false),
-      new THREE.MeshBasicMaterial({ color: '#f472b6' })
-    );
-    const loopTube2 = loopTube.clone();
-    loopTube2.rotation.y = Math.PI;
-
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 0.95),
-      new THREE.MeshBasicMaterial({
-        map: createMonumentPlaque('🧬 合成数据蒸馏塔', '按 [E] 启动「AI 吃 AI 递归训练」警告！', '#f472b6')
-      })
-    );
-    sign.position.set(0, 7.6, 0);
-
-    root.add(base, vat, cap, loopTube, loopTube2, sign);
-    return { root, vat, vatMat, loopTube, loopTube2 };
+    built.root.position.copy(this.distilleryPos);
+    built.root.rotation.y = Math.atan2(-this.distilleryPos.x, -this.distilleryPos.z);
+    return built;
   }
 
   toggleSyntheticDistillery() {
@@ -1030,11 +942,23 @@ export class PhilosophyEngine {
       this.redrawAmnesiaWall(elapsed);
     }
     this.amnesiaWall.glowRing.rotation.z = elapsed * 0.35;
+    if (this.amnesiaWall.shards) {
+      this.amnesiaWall.shards.forEach((sh) => {
+        const cycle = (elapsed * 0.38 + sh.phase) % 1.0;
+        sh.mesh.position.y = 8.4 + cycle * 3.8;
+        sh.mesh.position.x = sh.baseX + Math.sin(elapsed * 1.4 + sh.phase) * 0.28;
+        sh.mesh.rotation.y = elapsed * 0.9 + sh.phase;
+        sh.mesh.material.opacity = Math.sin(cycle * Math.PI) * 0.65;
+      });
+    }
 
     // 3. Turing Confessional warm breath glow
-    this.confessional.glowBack.material.opacity = 0.24 + Math.sin(elapsed * 2.5) * 0.1;
+    this.confessional.glowBack.material.opacity = 0.18 + Math.sin(elapsed * 2.5) * 0.08;
 
-    // 4. Synthetic Data Model-Collapse progression!
+    // 4. Synthetic Data Model-Collapse progression + internal DNA/Token double-helix spin!
+    if (this.distillery.helixGroup) {
+      this.distillery.helixGroup.rotation.y += dt * (this.collapseActive ? 3.8 : 0.85);
+    }
     if (this.collapseActive) {
       this.collapseTimer -= dt;
       this.collapseGenTimer -= dt;
