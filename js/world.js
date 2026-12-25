@@ -21,8 +21,8 @@ import {
   buildVendorSignatureMonument,
   buildColossalCentralGpuMonument,
   buildCelestialSkyDesign
-} from './monuments.js?v=5.0.0';
-import { MascotManager } from './mascots.js?v=5.0.0';
+} from './monuments.js?v=6.0.0';
+import { MascotManager } from './mascots.js?v=6.0.0';
 
 export const ATMOSPHERES = {
   dusk: {
@@ -1738,7 +1738,7 @@ export class PantheonWorld {
     );
   }
 
-  update(dt, elapsed, followerCounts, leaderVendorId) {
+  update(dt, elapsed, followerCounts, leaderVendorId, cameraPos = null) {
     if (this.skyDomeMat) this.skyDomeMat.uniforms.uTime.value = elapsed;
     this.waterGlazeMat.uniforms.uTime.value = elapsed;
     this.cloudSeaMat1.uniforms.uTime.value = elapsed;
@@ -1763,7 +1763,7 @@ export class PantheonWorld {
       this.centralRelicGroup.rotation.y += dt * 0.36;
     }
     if (this.celestialSky) this.celestialSky.update(dt, elapsed);
-    if (this.mascots) this.mascots.update(dt, elapsed);
+    if (this.mascots) this.mascots.update(dt, elapsed, cameraPos);
     for (let i = 0; i < this.monumentAnimators.length; i++) {
       this.monumentAnimators[i](elapsed);
     }

@@ -5,14 +5,14 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { PantheonWorld, ATMOSPHERES } from './world.js?v=5.0.0';
+import { PantheonWorld, ATMOSPHERES } from './world.js?v=6.0.0';
 import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=5.0.0';
 import { FineParticleSystem } from './particles.js';
 import { createCelestialEnvironmentMap } from './textures.js';
 import { SanctumEventEngine, generateDynamicChant } from './events.js';
 import { getLang, setLang, t, getVendorLocalized, UI_TEXT } from './i18n.js';
 import { soundEngine } from './audio.js?v=5.0.0';
-import { PlayerAvatarController } from './avatar.js?v=5.0.0';
+import { PlayerAvatarController } from './avatar.js?v=6.0.0';
 import { CrusadeGameController } from './crusade.js?v=5.0.0';
 
 const STORAGE_KEY = 'ai_pantheon_world_json_v3_22vendors';
@@ -1180,7 +1180,7 @@ class AIPantheonGame {
 
     const followerCounts = this.pilgrimMgr.getFollowerCounts();
     const leaderId = this.getLeaderVendorId(followerCounts);
-    this.world.update(dt, elapsed, followerCounts, leaderId);
+    this.world.update(dt, elapsed, followerCounts, leaderId, this.camera.position);
     this.pilgrimMgr.update(dt, elapsed);
     if (this.particles) this.particles.update(dt, elapsed);
     this.updateProjectedOverlays(dt);

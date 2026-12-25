@@ -168,37 +168,43 @@ export class PlayerAvatarController {
   }
 
   buildFirstPersonViewmodel() {
+    // Sleek, slender, unobtrusive jewelry-grade obsidian & gold Pontiff Wand tucked cleanly in bottom-right!
     const grp = new THREE.Group();
-    grp.position.set(0.56, -0.42, -1.02);
-    grp.scale.setScalar(1.22);
+    grp.position.set(0.54, -0.44, -0.96);
+    grp.scale.setScalar(0.62);
 
+    const obsidianMat = new THREE.MeshStandardMaterial({
+      color: '#111622',
+      roughness: 0.26,
+      metalness: 0.85
+    });
     const goldMat = new THREE.MeshStandardMaterial({
       color: '#f5cc6c',
       emissive: '#92400e',
       emissiveIntensity: 0.35,
-      roughness: 0.22,
-      metalness: 0.9
+      roughness: 0.2,
+      metalness: 0.94
     });
     this.fpGemMat = new THREE.MeshStandardMaterial({
       color: '#fde047',
       emissive: '#fbbf24',
-      emissiveIntensity: 1.4,
-      roughness: 0.15,
-      metalness: 0.5
+      emissiveIntensity: 1.45,
+      roughness: 0.14,
+      metalness: 0.45
     });
 
     const scepter = new THREE.Group();
-    scepter.rotation.set(-0.35, -0.18, 0.12);
+    scepter.rotation.set(-0.42, -0.22, 0.14);
 
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.72, 12), goldMat);
-    shaft.position.y = -0.15;
-    scepter.add(shaft);
-
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.015, 8, 24), goldMat);
-    ring.position.y = 0.26;
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), this.fpGemMat);
-    gem.position.y = 0.26;
-    scepter.add(ring, gem);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.86, 12), obsidianMat);
+    shaft.position.y = -0.18;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.022, 0.08, 12), goldMat);
+    collar.position.y = 0.22;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.011, 8, 28), goldMat);
+    ring.position.y = 0.34;
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), this.fpGemMat);
+    gem.position.y = 0.34;
+    scepter.add(shaft, collar, ring, gem);
 
     grp.add(scepter);
     grp.userData.scepter = scepter;
@@ -910,9 +916,9 @@ export class PlayerAvatarController {
       const swingProgress = this.swingTimer > 0 ? Math.sin((this.swingTimer / 0.24) * Math.PI) : 0;
       const scep = this.fpWeaponGroup.userData.scepter;
       this.fpWeaponGroup.position.set(
-        0.56 + bobX * 0.45 - swingProgress * 0.18,
-        -0.42 + bobY * 0.35 + swingProgress * 0.1,
-        -1.02 - swingProgress * 0.26
+        0.54 + bobX * 0.35 - swingProgress * 0.14,
+        -0.44 + bobY * 0.28 + swingProgress * 0.08,
+        -0.96 - swingProgress * 0.22
       );
       if (scep) {
         scep.rotation.x = -0.35 - swingProgress * 0.85;
