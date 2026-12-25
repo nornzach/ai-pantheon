@@ -1278,11 +1278,11 @@ export function createCelestialEnvironmentMap(renderer) {
           vec3 horizon = vec3(0.65, 0.42, 0.28);
           vec3 ground = vec3(0.06, 0.07, 0.14);
           vec3 col = y >= 0.0
-            ? mix(horizon, zenith, pow(y, 0.55))
-            : mix(horizon * 0.55, ground, pow(-y, 0.6));
+            ? mix(horizon, zenith, pow(max(0.0001, y), 0.55))
+            : mix(horizon * 0.55, ground, pow(max(0.0001, -y), 0.6));
           // Bright golden studio reflection sun patch + cool azure counter-key
-          float sun = pow(max(0.0, dot(vPos, normalize(vec3(0.7, 0.45, 0.55)))), 28.0);
-          float rim = pow(max(0.0, dot(vPos, normalize(vec3(-0.75, 0.35, -0.55)))), 18.0);
+          float sun = pow(max(0.0001, dot(vPos, normalize(vec3(0.7, 0.45, 0.55)))), 28.0);
+          float rim = pow(max(0.0001, dot(vPos, normalize(vec3(-0.75, 0.35, -0.55)))), 18.0);
           col += vec3(2.8, 2.1, 1.2) * sun;
           col += vec3(0.6, 1.0, 2.2) * rim;
           gl_FragColor = vec4(col, 1.0);

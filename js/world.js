@@ -7,7 +7,7 @@ import {
   createContactShadowTexture,
   createSunburstHaloTexture,
   createTempleBannerTexture
-} from './textures.js';
+} from './textures.js?v=6.0.1';
 import {
   buildClassicalColumn,
   createPointedArchGeometry,
@@ -21,7 +21,7 @@ import {
   buildVendorSignatureMonument,
   buildColossalCentralGpuMonument,
   buildCelestialSkyDesign
-} from './monuments.js?v=6.0.0';
+} from './monuments.js?v=6.0.1';
 import { MascotManager } from './mascots.js?v=6.0.0';
 
 export const ATMOSPHERES = {
@@ -117,13 +117,14 @@ function createRadiantBeamShaderMaterial(hexColor) {
       varying vec3 vNormalView;
       varying vec3 vViewDir;
       void main() {
-        float edgeSoft = pow(abs(dot(vNormalView, vViewDir)), 1.85);
-        float vertFade = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.35) * smoothstep(0.0, 0.05, vUv.y);
+        float edgeSoft = pow(max(0.0001, abs(dot(vNormalView, vViewDir))), 1.85);
+        float invY = clamp(1.0 - vUv.y, 0.0001, 1.0);
+        float vertFade = pow(invY, 1.35) * smoothstep(0.0, 0.05, vUv.y);
         float fineRays = 0.5 + 0.5 * sin(vUv.x * 94.247 + uTime * 2.4);
         float slowRays = 0.5 + 0.5 * sin(vUv.x * 37.699 - uTime * 1.4 + vUv.y * 6.0);
         float shimmer = 0.72 + 0.28 * sin(vUv.y * 28.0 - uTime * 8.0);
         float pattern = mix(0.32, 1.15, fineRays * slowRays) * shimmer;
-        vec3 col = mix(uColor, uGold, clamp(pow(1.0 - vUv.y, 2.2) * 0.65 + fineRays * 0.25, 0.0, 1.0));
+        vec3 col = mix(uColor, uGold, clamp(pow(invY, 2.2) * 0.65 + fineRays * 0.25, 0.0, 1.0));
         float alpha = edgeSoft * vertFade * pattern * uIntensity;
         gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.68));
       }
@@ -393,14 +394,15 @@ export class PantheonWorld {
             : mix(uHorizon * 0.72, uTop * 0.8, smoothstep(0.0, -0.45, h));
 
           if (h > -0.05) {
-            float band = exp(-pow(d.x * 0.55 + d.y * 0.7 - 0.25, 2.0) * 9.5);
+            float bandArg = d.x * 0.55 + d.y * 0.7 - 0.25;
+            float band = exp(-(bandArg * bandArg) * 9.5);
             vec2 nebUv = vec2(atan(d.z, d.x) * 2.2, d.y * 5.0);
             float neb = fbm(nebUv + vec2(uTime * 0.004, 0.0));
             vec3 nebCol = mix(vec3(0.26, 0.22, 0.55), vec3(0.72, 0.5, 0.4), neb);
             col += nebCol * band * neb * smoothstep(-0.02, 0.22, h) * 0.42;
           }
 
-          float sunDot = max(0.0, dot(d, uSunDir));
+          float sunDot = max(0.0001, dot(d, uSunDir));
           col += uSunGlow * pow(sunDot, 10.0) * 0.42;
           col += vec3(1.0, 0.94, 0.82) * pow(sunDot, 110.0) * 0.85;
           float corona = smoothstep(0.9965, 0.9983, sunDot) * (1.0 - smoothstep(0.9985, 0.9993, sunDot));

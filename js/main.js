@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { PantheonWorld, ATMOSPHERES } from './world.js?v=6.0.0';
+import { PantheonWorld, ATMOSPHERES } from './world.js?v=6.0.1';
 import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=5.0.0';
 import { FineParticleSystem } from './particles.js';
-import { createCelestialEnvironmentMap } from './textures.js';
+import { createCelestialEnvironmentMap } from './textures.js?v=6.0.1';
 import { SanctumEventEngine, generateDynamicChant } from './events.js';
 import { getLang, setLang, t, getVendorLocalized, UI_TEXT } from './i18n.js';
 import { soundEngine } from './audio.js?v=5.0.0';
@@ -145,6 +146,36 @@ class AIPantheonGame {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+
+    // Hardware-safe NaN/Infinity firewall right before UnrealBloomPass so Apple Silicon / Metal
+    // can NEVER propagate a single NaN texel into a giant black bloom rectangle!
+    const sanitizeNaNPass = new ShaderPass({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        varying vec2 vUv;
+        float cleanChannel(float v) {
+          return (v >= 0.0 && v <= 12.0) ? v : (v > 12.0 ? 12.0 : 0.0);
+        }
+        void main() {
+          vec4 c = texture2D(tDiffuse, vUv);
+          gl_FragColor = vec4(
+            cleanChannel(c.r),
+            cleanChannel(c.g),
+            cleanChannel(c.b),
+            clamp(c.a, 0.0, 1.0)
+          );
+        }
+      `
+    });
+    this.composer.addPass(sanitizeNaNPass);
 
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),

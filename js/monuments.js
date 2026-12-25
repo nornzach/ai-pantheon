@@ -444,10 +444,11 @@ export function buildCelestialSkyDesign(scene, goldMat) {
       void main() {
         float wave1 = sin(vUv.x * 18.85 + uTime * 0.65) * 0.5 + 0.5;
         float wave2 = sin(vUv.x * 37.7 - uTime * 0.42 + vUv.y * 4.0) * 0.5 + 0.5;
-        float curtain = pow(wave1 * 0.65 + wave2 * 0.35, 1.85);
-        float vert = smoothstep(0.0, 0.25, vUv.y) * pow(1.0 - vUv.y, 1.55);
+        float curtain = pow(max(0.0001, wave1 * 0.65 + wave2 * 0.35), 1.85);
+        float invY = clamp(1.0 - vUv.y, 0.0001, 1.0);
+        float vert = smoothstep(0.0, 0.25, vUv.y) * pow(invY, 1.55);
         vec3 col = mix(uColorA, mix(uColorB, uColorC, wave2), wave1);
-        gl_FragColor = vec4(col, curtain * vert * 0.26);
+        gl_FragColor = vec4(col, clamp(curtain * vert * 0.26, 0.0, 0.45));
       }
     `
   });
