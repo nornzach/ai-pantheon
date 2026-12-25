@@ -289,6 +289,45 @@ class SacredAudioEngine {
       this.playTone(l, 0.12, 'square', 0.065, 0);
     }
   }
+
+  // Round 7: Ascending pentatonic crystal chime when walking past 1950->2026 AI Timeline tablets
+  playTimelineChime(idx = 0) {
+    if (this.muted) return;
+    this.init();
+    const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25];
+    const f = scale[idx % scale.length];
+    this.playTone(f, 0.9, 'sine', 0.14, 0);
+    this.playTone(f * 2.0, 0.55, 'triangle', 0.055, 0.05);
+  }
+
+  // Round 9: Ultra-gentle adaptive spatial biome harmonic notes (zero harshness, only after user gesture!)
+  playAmbientBiomeNote(biome, step = 0) {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (biome === 'vatican') {
+      // Serene Gregorian organ fifths
+      const notes = [196.0, 220.0, 261.63, 293.66];
+      const f = notes[step % notes.length];
+      this.playTone(f, 2.4, 'sine', 0.032, 0);
+      this.playTone(f * 1.5, 2.2, 'triangle', 0.018, 0.08);
+    } else if (biome === 'bamboo') {
+      // Eastern pentatonic guzheng pluck
+      const notes = [329.63, 392.0, 440.0, 523.25, 587.33];
+      const f = notes[step % notes.length];
+      this.playTone(f, 0.95, 'triangle', 0.042, 0, f * 0.996);
+    } else if (biome === 'crypt') {
+      // Deep tranquil liquid-cooling server room sub-chord
+      const notes = [110.0, 130.81, 98.0];
+      const f = notes[step % notes.length];
+      this.playTone(f, 2.8, 'sine', 0.038, 0);
+      this.playTone(f * 3.0, 0.35, 'sine', 0.015, 0.3);
+    } else if (biome === 'skywalk') {
+      // Ethereal high-altitude glass wind chimes
+      const notes = [783.99, 880.0, 1046.5, 1174.66];
+      const f = notes[step % notes.length];
+      this.playTone(f, 1.35, 'sine', 0.032, 0);
+      this.playTone(f * 1.5, 0.85, 'sine', 0.015, 0.14);
+    }
+  }
 }
 
 export const soundEngine = new SacredAudioEngine();

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>万模朝宗 · 硅基万神大教堂 | Pantheon of Models</title>
-  <link rel="stylesheet" href="./css/style.css?v=8.0.0" />
+  <link rel="stylesheet" href="./css/style.css?v=9.0.0" />
   <script type="importmap">
     {
       "imports": {
@@ -150,6 +150,8 @@
           <button type="button" class="wp-pill wp-util" id="btn-chaos-fortune">🎋 求签 [T]</button>
           <button type="button" class="wp-pill wp-util" id="btn-chaos-disco">🪩 蹦迪 [P]</button>
           <button type="button" class="wp-pill wp-util" id="btn-chaos-crypt">🏛️ 地宫 [B]</button>
+          <button type="button" class="wp-pill wp-util" id="btn-chaos-attention">🔭 注意力 [O]</button>
+          <button type="button" class="wp-pill wp-util" id="btn-open-codex">📖 圣典 [N]</button>
         </div>
         <div class="panel crusade-dock-inner">
           <button type="button" id="btn-woodfish">
@@ -411,6 +413,14 @@
           <button type="button" class="hud-btn" id="btn-set-crypt">⬇️ 进入地下地宫</button>
         </div>
         <div class="set-row">
+          <span id="set-photo-label">一键保存圣城高清明信片 PNG [F9]</span>
+          <button type="button" class="hud-btn" id="btn-photo-snap">📸 拍摄明信片</button>
+        </div>
+        <label class="set-row set-toggle-row">
+          <span id="set-living-sky-label">圣城活体昼夜光影轮回（破晓→暮金→星夜自动流转）</span>
+          <input type="checkbox" id="chk-living-sky" />
+        </label>
+        <div class="set-row">
           <span id="set-audio-label">音效开关</span>
           <button type="button" class="hud-btn" id="btn-set-audio">🔊 开启</button>
         </div>
@@ -461,6 +471,41 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=8.0.0"></script>
+  <!-- Interactive Philosophy & Meta-Play Modal (Debate / System Prompt / Turing / Trolley / AGI 2030 / Alchemy!) -->
+  <div id="philosophy-modal-backdrop">
+    <div id="philosophy-modal">
+      <div class="section-header" style="margin-bottom:4px;">
+        <div id="phil-modal-eyebrow">PHILOSOPHY</div>
+        <button type="button" class="hud-btn" id="btn-close-phil-modal">✕</button>
+      </div>
+      <h2 id="phil-modal-title">Title</h2>
+      <p id="phil-modal-body"></p>
+      <div id="phil-modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- Illustrated Silicon Codex Modal [N] (Zeitgeist Quadrant + Collections + Letters to AGI 2030) -->
+  <div id="codex-modal-backdrop">
+    <div id="codex-modal">
+      <div class="section-header" style="margin-bottom:8px;">
+        <h2 id="codex-title">📖 硅基圣典图鉴 · 文明思潮档案</h2>
+        <button type="button" class="hud-btn" id="btn-close-codex">✕ 关闭</button>
+      </div>
+      <div class="codex-top-grid">
+        <div class="codex-compass-card">
+          <canvas id="codex-zeitgeist-canvas" width="240" height="190"></canvas>
+        </div>
+        <div class="codex-era-card">
+          <div class="cx-era-eyebrow">CIVILIZATION ZEITGEIST</div>
+          <div id="codex-era-name">开源普渡黄金纪元</div>
+          <p id="codex-era-desc"></p>
+          <div id="codex-stats-grid"></div>
+        </div>
+      </div>
+      <div id="codex-extra-log"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=9.0.0"></script>
 </body>
 </html>

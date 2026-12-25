@@ -1,6 +1,6 @@
 import { getLang, getVendorLocalized } from './i18n.js';
-import { soundEngine } from './audio.js?v=8.0.0';
-import { WEATHER_MODES } from './renaissance.js?v=8.0.0';
+import { soundEngine } from './audio.js?v=9.0.0';
+import { WEATHER_MODES } from './renaissance.js?v=9.0.0';
 
 // ============================================================================
 // CRUSADE ENGINE v5.0 — PERSISTENT SAVE & HISTORY · FIRST-PERSON ACTION LOOP
@@ -602,6 +602,10 @@ export class CrusadeGameController {
     this.renderHistoryList();
     this.updateGameHUD();
     if (this.chaos) this.chaos.refreshChaosUI();
+    if (this.game.philosophy) this.game.philosophy.redrawAmnesiaWall(0);
+    if (document.getElementById('codex-modal-backdrop')?.classList.contains('open')) {
+      this.game.codex?.renderCodex();
+    }
     if (this.activeCrisis) this.renderCrisisBanner();
     if (document.getElementById('report-modal-backdrop')?.classList.contains('open')) {
       this.renderReportCardModal();
@@ -691,10 +695,18 @@ export class CrusadeGameController {
     this.updateGameHUD();
   }
 
-  // Real-time [E] Context Interaction: Crypt/Relics -> Jensen / Back-of-Stele Cheat -> Mascots -> Parade Offering -> Street Debate!
+  // Real-time [E] Context Interaction: Crypt -> Philosophy -> MetaPlay -> Chaos -> Mascots -> Parade -> Enemy!
   contextInteract() {
     if (this.mode !== 'crusade' || !this.avatar.active) return;
     if (this.game.renaissance && this.game.renaissance.tryContextInteract(this.avatar, this)) {
+      this.markTutorialAction();
+      return;
+    }
+    if (this.game.philosophy && this.game.philosophy.tryContextInteract(this.avatar)) {
+      this.markTutorialAction();
+      return;
+    }
+    if (this.game.metaplay && this.game.metaplay.tryContextInteract(this.avatar)) {
       this.markTutorialAction();
       return;
     }
@@ -815,6 +827,7 @@ export class CrusadeGameController {
     this.stats.skillsCast++;
     const vendor = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
     if (!vendor) return;
+    this.game.philosophy?.onVendorAction(vendor.id, 3);
 
     if (slot === 1) {
       soundEngine.playSkillCast(1);
@@ -1291,6 +1304,9 @@ export class CrusadeGameController {
     set('btn-set-weather', `${wm.icon} ${isEn ? wm.enName : wm.zhName}`);
     set('set-crypt-label', isEn ? 'Subterranean Cooling Crypt [B]' : '地下液冷机房地宫 & 上古遗物 [B]');
     set('btn-set-crypt', this.avatar.inCrypt ? (isEn ? '⬆️ Return to Plaza' : '⬆️ 返回圣城广场') : (isEn ? '⬇️ Enter Crypt' : '⬇️ 进入地下地宫'));
+    set('set-living-sky-label', isEn ? 'Living Day-Night Sky Cycle (Auto Dawn→Dusk→Night)' : '圣城活体昼夜光影轮回（破晓→暮金→星夜自动流转）');
+    set('set-photo-label', isEn ? 'High-Res Cathedral Postcard Photo [F9]' : '一键保存圣城高清明信片 PNG [F9]');
+    set('btn-photo-snap', isEn ? '📸 Snap Postcard' : '📸 拍摄明信片');
     set('set-audio-label', isEn ? 'Sound Effects' : '音效开关');
     set('btn-set-audio', soundEngine.muted ? (isEn ? '🔇 Muted' : '🔇 已静音') : (isEn ? '🔊 On' : '🔊 开启'));
     set('set-dev-label', isEn ? 'Developer / God-Mode Sandbox UI (Off by default)' : '开发者上帝沙盒控制台（召唤台/发版台/JSON，默认关闭）');
@@ -1387,6 +1403,13 @@ export class CrusadeGameController {
     if (wBtn) wBtn.textContent = `${wm.icon} ${isEn ? wm.enName.split(' ').pop() : wm.zhName} [M]`;
     const cryptBtn = document.getElementById('btn-chaos-crypt');
     if (cryptBtn) cryptBtn.textContent = this.avatar.inCrypt ? (isEn ? '⬆️ Plaza [B]' : '⬆️ 出地宫 [B]') : (isEn ? '🏛️ Crypt [B]' : '🏛️ 地宫 [B]');
+    const attBtn = document.getElementById('btn-chaos-attention');
+    if (attBtn) {
+      const on = Boolean(this.game.metaplay?.attentionVisionActive);
+      attBtn.textContent = isEn ? (on ? '🔭 Attn ON [O]' : '🔭 Attn [O]') : (on ? '🔭 注意力:开 [O]' : '🔭 注意力 [O]');
+    }
+    const codexBtn = document.getElementById('btn-open-codex');
+    if (codexBtn) codexBtn.textContent = isEn ? '📖 Codex [N]' : '📖 圣典 [N]';
     const drawerBtn = document.getElementById('btn-open-drawer');
     if (drawerBtn) drawerBtn.textContent = isEn ? '🏆 Ranks [Tab]' : '🏆 榜单 [Tab]';
     const repBtn = document.getElementById('btn-open-report-top');
@@ -1417,10 +1440,18 @@ export class CrusadeGameController {
     const ctxEl = document.getElementById('fp-context-prompt');
     if (ctxEl) {
       const renCtx = this.game.renaissance ? this.game.renaissance.getContextPrompt(this.avatar) : null;
+      const philCtx = this.game.philosophy ? this.game.philosophy.getContextPrompt(this.avatar) : null;
+      const metaCtx = this.game.metaplay ? this.game.metaplay.getContextPrompt(this.avatar) : null;
       const chaosCtx = this.chaos ? this.chaos.getContextPrompt() : null;
       const ac = this.avatar.aimContext;
       if (renCtx) {
         ctxEl.textContent = renCtx.text;
+        ctxEl.classList.add('show');
+      } else if (philCtx) {
+        ctxEl.textContent = philCtx.text;
+        ctxEl.classList.add('show');
+      } else if (metaCtx) {
+        ctxEl.textContent = metaCtx.text;
         ctxEl.classList.add('show');
       } else if (chaosCtx) {
         ctxEl.textContent = chaosCtx.text;
@@ -1772,45 +1803,57 @@ export class CrusadeGameController {
       ctx.fillText(tile.sub, tx + tW / 2, ty + 110);
     });
 
-    const qY = 954;
+    const qY = 944;
     ctx.fillStyle = 'rgba(232, 199, 123, 0.08)';
     ctx.strokeStyle = 'rgba(232, 199, 123, 0.35)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(cardX, qY, cardW, 134, 14);
+    ctx.roundRect(cardX, qY, cardW, 162, 14);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#fef3c7';
-    ctx.font = '600 18px "PingFang SC", Georgia, serif';
-    this._wrapText(ctx, `“${evalRes.verdict}”`, W / 2, qY + 38, cardW - 56, 28);
-
-    // Stamp unlocked Chaos Achievements + Cyber Fortune onto Report Card!
-    const medals = this.chaos ? this.chaos.getUnlockedMedalsSummary() : [];
-    const medalLine =
-      medals.length > 0
-        ? `${isEn ? '🏆 Chaos Medals' : '🏆 搞事成就'} (${medals.length}/12): ${medals.map((m) => m.icon).join(' ')}`
-        : isEn
-          ? '🏆 Chaos Medals (0/12) — Try Jensen\'s GPU Stand & Tornado next!'
-          : '🏆 搞事成就 (0/12) — 快去找老黄买瓜或放个赛博龙卷风！';
-    ctx.fillStyle = '#fde047';
-    ctx.font = '700 16px "PingFang SC", -apple-system, sans-serif';
-    ctx.fillText(medalLine, W / 2, qY + 96);
-
-    if (this.chaos?.latestFortune) {
-      const f = this.chaos.latestFortune;
-      ctx.fillStyle = '#7dd3fc';
-      ctx.font = '600 14px "PingFang SC", sans-serif';
+    // Round 18: Civilizational Era Philosophical Epilogue Header!
+    const era = this.game.philosophy?.getCurrentEra();
+    if (era) {
+      ctx.fillStyle = era.color || '#fde047';
+      ctx.font = '800 18px "PingFang SC", -apple-system, sans-serif';
       ctx.fillText(
-        isEn ? `🎋 Cyber Fortune: ${f.gradeEn}` : `🎋 赛博求签：${f.gradeZh}`,
+        isEn ? `🌌 CIVILIZATION ERA: ${era.enName}` : `🌌 硅基文明结局：【${era.zhName}】`,
         W / 2,
-        qY + 121
+        qY + 28
       );
     }
 
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = '600 16px "PingFang SC", Georgia, serif';
+    this._wrapText(ctx, `“${evalRes.verdict}”`, W / 2, qY + 58, cardW - 28, 24);
+
+    // Stamp unlocked Chaos Achievements + System Prompt + Turing Verdict onto Report Card!
+    const medals = this.chaos ? this.chaos.getUnlockedMedalsSummary() : [];
+    const tOk = this.game.philosophy?.zeitgeist?.turingCorrect || 0;
+    const tTot = this.game.philosophy?.zeitgeist?.turingTotal || 0;
+    const medalLine =
+      medals.length > 0
+        ? `${isEn ? '🏆 Medals' : '🏆 成就'} (${medals.length}/12): ${medals.map((m) => m.icon).join(' ')}  ·  🪞 ${tOk}/${tTot}`
+        : isEn
+          ? `🏆 Medals (0/12)  ·  🪞 Turing Judge: ${tOk}/${tTot}`
+          : `🏆 搞事成就 (0/12)  ·  🪞 图灵识破：${tOk}/${tTot}`;
+    ctx.fillStyle = '#fde047';
+    ctx.font = '700 15.5px "PingFang SC", -apple-system, sans-serif';
+    ctx.fillText(medalLine, W / 2, qY + 114);
+
+    const spText = this.game.philosophy ? this.game.philosophy.getDisplaySystemPrompt() : '';
+    const f = this.chaos?.latestFortune;
+    const footNote = f
+      ? (isEn ? `🎋 ${f.gradeEn}  ·  🕯️ ${spText.slice(0, 26)}` : `🎋 ${f.gradeZh}  ·  🕯️ ${spText.slice(0, 20)}`)
+      : (isEn ? `🕯️ System Prompt: ${spText.slice(0, 38)}` : `🕯️ 神圣提示词：${spText.slice(0, 28)}`);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '600 13.5px "PingFang SC", sans-serif';
+    ctx.fillText(footNote, W / 2, qY + 144);
+
     ctx.fillStyle = 'rgba(232, 199, 123, 0.72)';
     ctx.font = '700 18px -apple-system, sans-serif';
-    ctx.fillText('https://zhaozachs.com  ·  Pantheon of Models 3D', W / 2, H - 62);
+    ctx.fillText('https://zhaozachs.com  ·  Pantheon of Models 3D', W / 2, H - 52);
 
     return canvas.toDataURL('image/png');
   }

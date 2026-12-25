@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getLang } from './i18n.js';
-import { soundEngine } from './audio.js?v=8.0.0';
+import { soundEngine } from './audio.js?v=9.0.0';
 
 // ============================================================================
 // CHAOS PANTHEON ENGINE (v7.0)

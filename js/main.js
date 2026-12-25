@@ -7,17 +7,21 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { PantheonWorld, ATMOSPHERES } from './world.js?v=6.0.1';
-import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=8.0.0';
+import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=9.0.0';
 import { FineParticleSystem } from './particles.js';
 import { createCelestialEnvironmentMap } from './textures.js?v=6.0.1';
 import { SanctumEventEngine, generateDynamicChant } from './events.js';
 import { getLang, setLang, t, getVendorLocalized, UI_TEXT } from './i18n.js';
-import { soundEngine } from './audio.js?v=8.0.0';
-import { PlayerAvatarController } from './avatar.js?v=8.0.0';
-import { CrusadeGameController } from './crusade.js?v=8.0.0';
-import { ChaosEngine } from './chaos.js?v=8.0.0';
-import { createArtisticStylePass, RENDER_STYLES } from './postfx.js?v=8.0.0';
-import { CathedralRenaissanceEngine, WEATHER_MODES } from './renaissance.js?v=8.0.0';
+import { soundEngine } from './audio.js?v=9.0.0';
+import { PlayerAvatarController } from './avatar.js?v=9.0.0';
+import { CrusadeGameController } from './crusade.js?v=9.0.0';
+import { ChaosEngine } from './chaos.js?v=9.0.0';
+import { createArtisticStylePass, RENDER_STYLES } from './postfx.js?v=9.0.0';
+import { CathedralRenaissanceEngine, WEATHER_MODES } from './renaissance.js?v=9.0.0';
+import { PhilosophyEngine } from './philosophy.js?v=9.0.0';
+import { CathedralWondersEngine } from './wonders.js?v=9.0.0';
+import { MetaPlayEngine } from './metaplay.js?v=9.0.0';
+import { SiliconCodexController } from './codex.js?v=9.0.0';
 
 const STORAGE_KEY = 'ai_pantheon_world_json_v3_22vendors';
 
@@ -47,6 +51,10 @@ class AIPantheonGame {
     this.crusade = null;
     this.chaos = null;
     this.renaissance = null;
+    this.philosophy = null;
+    this.wonders = null;
+    this.metaplay = null;
+    this.codex = null;
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.cinematicMode = false;
 
@@ -223,6 +231,10 @@ class AIPantheonGame {
     });
     this.pilgrimMgr.populateInitialFromData();
     this.renaissance = new CathedralRenaissanceEngine(this);
+    this.philosophy = new PhilosophyEngine(this);
+    this.wonders = new CathedralWondersEngine(this);
+    this.metaplay = new MetaPlayEngine(this);
+    this.codex = new SiliconCodexController(this);
     this.eventEngine = new SanctumEventEngine(this);
     this.eventEngine.enabled = this.data.worldConfig.autoEvents !== false;
     this.buildAltarPlaques();
@@ -365,9 +377,10 @@ class AIPantheonGame {
       const oldest = this.activeBubbles.shift();
       oldest.el.remove();
     }
+    const finalText = this.philosophy ? this.philosophy.transformPilgrimSpeech(text) : text;
     const el = document.createElement('div');
     el.className = `speech-bubble ${kind}`;
-    el.textContent = text;
+    el.textContent = finalText;
     this.overlay.appendChild(el);
     this.activeBubbles.push({
       el,
@@ -796,6 +809,10 @@ class AIPantheonGame {
     this.world.triggerAltarMiracle(vendor.id, tier.beamScale);
     if ((tier.id === 'sota' || tier.id === 'agi') && this.renaissance) {
       this.renaissance.triggerMiracleEclipse(14);
+    }
+    if (this.philosophy) {
+      this.philosophy.onVendorAction(vendor.id, tier.id === 'agi' ? 9 : 4);
+      this.philosophy.recordContextMemory(`⚡ ${vendor.name} → ${finalModelName}`);
     }
 
     const prevLeaderId = this.getLeaderVendorId();
@@ -1315,6 +1332,10 @@ class AIPantheonGame {
     if (this.renaissance) {
       this.renaissance.update(dt, elapsed, followerCounts, leaderId, this.camera.position);
     }
+    if (this.philosophy) this.philosophy.update(dt, elapsed);
+    if (this.wonders) this.wonders.update(dt, elapsed, this.camera.position);
+    if (this.metaplay) this.metaplay.update(dt, elapsed, leaderId, this.camera.position);
+    if (this.codex) this.codex.update(dt);
     this.pilgrimMgr.update(dt, elapsed);
     if (this.particles) this.particles.update(dt, elapsed);
     this.updateProjectedOverlays(dt);

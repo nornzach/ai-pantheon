@@ -2333,3 +2333,221 @@ body.fever-disco::after {
 body.game-mode #game-toast {
   bottom: 168px;
 }
+
+/* ============================================================================
+   v9.0 PHILOSOPHY, META-PLAY & SILICON CODEX UI (ROUNDS 1–18)
+   ============================================================================ */
+
+/* Transformer Attention-Head X-Ray Vision floating α weight badges */
+.attention-badge {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(8, 14, 30, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.8);
+  color: #e0f2fe;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+}
+
+body.attention-vision::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 14;
+  box-shadow: inset 0 0 54px rgba(56, 189, 248, 0.35);
+}
+
+/* Reusable Interactive Philosophy / Meta-Play Modal */
+#philosophy-modal-backdrop,
+#codex-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 7, 15, 0.8);
+  backdrop-filter: blur(6px);
+}
+
+#philosophy-modal-backdrop.open,
+#codex-modal-backdrop.open {
+  display: flex;
+}
+
+#philosophy-modal {
+  width: min(560px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: rgba(11, 15, 28, 0.96);
+  border: 1.5px solid rgba(232, 199, 123, 0.5);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82), 0 0 36px rgba(232, 199, 123, 0.14);
+}
+
+#phil-modal-eyebrow {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #fde047;
+}
+
+#phil-modal-title {
+  margin: 4px 0 10px;
+  font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
+  font-size: 19px;
+  color: #fef3c7;
+}
+
+#phil-modal-body {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #e2e8f0;
+  white-space: pre-line;
+}
+
+#phil-modal-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+/* Illustrated Silicon Codex Modal [N] */
+#codex-modal {
+  width: min(680px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: rgba(10, 14, 26, 0.97);
+  border: 1.5px solid rgba(232, 199, 123, 0.48);
+  box-shadow: 0 24px 68px rgba(0, 0, 0, 0.84);
+}
+
+.codex-top-grid {
+  display: grid;
+  grid-template-columns: 248px 1fr;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.codex-compass-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(232, 199, 123, 0.25);
+}
+
+.codex-era-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(232, 199, 123, 0.05);
+  border: 1px solid rgba(232, 199, 123, 0.24);
+}
+
+.cx-era-eyebrow {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  color: #94a3b8;
+}
+
+#codex-era-name {
+  font-size: 17px;
+  font-weight: 900;
+  margin: 2px 0 4px;
+}
+
+#codex-era-desc {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.45;
+  margin: 0 0 10px;
+}
+
+#codex-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.cx-tile {
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.cx-tile strong {
+  font-size: 13px;
+  color: #fef3c7;
+}
+
+.cx-section {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 8px;
+}
+
+.cx-sec-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fde68a;
+  margin-bottom: 5px;
+}
+
+.cx-note {
+  font-size: 11.5px;
+  color: #e2e8f0;
+  line-height: 1.45;
+  margin-bottom: 3px;
+}
+
+.cx-note.gold {
+  color: #fde047;
+  font-weight: 700;
+}
+
+.cx-note.muted {
+  color: #94a3b8;
+}
+
+.cx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cx-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #bae6fd;
+}
+
+@media (max-width: 720px) {
+  .codex-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
