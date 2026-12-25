@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>万模朝宗 · 硅基万神大教堂 | Pantheon of Models</title>
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="world-overlay"></div>
+
+  <div id="hud">
+    <!-- Top Bar -->
+    <header id="top-bar">
+      <div class="panel brand-card">
+        <div class="brand-emblem">⛪</div>
+        <div class="brand-title">
+          <h1 data-i18n="brandTitle">万模朝宗 · 硅基万神大教堂</h1>
+          <p data-i18n="brandSub">22大AI圣殿 · 同步 Artificial Analysis v5.1 & OpenRouter 2026 实时格局</p>
+        </div>
+        <div class="global-stats">
+          <div class="stat-item">
+            <span class="label" data-i18n="statPilgrims">同屏朝圣者</span>
+            <span class="val" id="stat-pilgrims">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="label" data-i18n="statVendors">神殿数</span>
+            <span class="val" id="stat-vendors">22</span>
+          </div>
+          <div class="stat-item">
+            <span class="label" data-i18n="statFaith">神域信仰</span>
+            <span class="val" id="stat-faith">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="label">FPS</span>
+            <span class="val" id="stat-fps">60</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel top-actions">
+        <button class="hud-btn" id="btn-overview" data-i18n="btnOverview">🏛️ 圣城全景</button>
+        <button class="hud-btn" id="btn-cinematic" data-i18n="btnCinematicOff">👁️ 纯净观景</button>
+        <button class="hud-btn active" id="btn-auto-race" data-i18n="btnAutoOn">🎲 天启自动: 开</button>
+        <button class="hud-btn" id="btn-atmosphere">🌅 圣域暮金</button>
+        <button class="hud-btn" id="btn-audio" data-i18n="btnAudioOn">🔊 音效</button>
+        <button class="hud-btn" id="btn-lang" data-i18n="btnLang" title="Switch Chinese / English">🌐 EN</button>
+        <button class="hud-btn" id="btn-json-center" data-i18n="btnJson">📜 JSON</button>
+      </div>
+    </header>
+
+    <!-- Grand Decree Banner -->
+    <div id="miracle-banner">
+      <div class="m-headline">📜</div>
+      <div class="m-sub"></div>
+    </div>
+
+    <!-- Focused Altar Strip -->
+    <div class="panel" id="altar-focus-bar">
+      <span style="font-size:12.5px;font-weight:800;" id="focus-altar-title">Sanctum</span>
+      <span style="font-size:11px;background:rgba(232,199,123,0.16);color:#fef3c7;padding:2px 8px;border-radius:99px;font-weight:600;" id="focus-altar-model">Model</span>
+      <button class="hud-btn" id="btn-focus-summon" data-i18n="btnFocusSummon">🙏 召唤信徒拜此神</button>
+      <button class="hud-btn active" id="btn-focus-miracle" data-i18n="btnFocusMiracle">⚡ 在此发布新模型</button>
+      <button class="hud-btn" id="btn-focus-exit" data-i18n="btnFocusExit">✕ 返回圣城</button>
+    </div>
+
+    <!-- Right Sidebar -->
+    <aside id="right-sidebar">
+      <div class="panel" id="leaderboard-card">
+        <div class="section-header" style="margin-bottom:5px;">
+          <h2 data-i18n="leaderTitle">👑 22大圣殿榜单</h2>
+          <div class="sort-tabs">
+            <button type="button" class="sort-tab active" data-sort-mode="followers" data-i18n="sortFollowers">信徒</button>
+            <button type="button" class="sort-tab" data-sort-mode="aa" data-i18n="sortAA">AA榜</button>
+            <button type="button" class="sort-tab" data-sort-mode="openrouter" data-i18n="sortOR">OR热度</button>
+          </div>
+        </div>
+        <div class="leader-list" id="leaderboard-list"></div>
+      </div>
+
+      <div class="panel" id="chronicle-card">
+        <div class="section-header">
+          <h2 data-i18n="chronicleTitle">📜 硅基教廷编年史</h2>
+          <span class="hint" data-i18n="chronicleHint">实时天启</span>
+        </div>
+        <div id="chronicle-list"></div>
+      </div>
+    </aside>
+
+    <!-- Pilgrim Dossier Popup -->
+    <div class="panel" id="pilgrim-card">
+      <div class="section-header" style="margin-bottom:4px;">
+        <h2 id="p-card-name">Pilgrim</h2>
+        <button class="collapse-btn" id="btn-close-pilgrim">✕</button>
+      </div>
+      <div style="font-size:11.5px;margin-bottom:4px;" id="p-card-faith"></div>
+      <div style="font-size:10.5px;color:#94a3b8;margin-bottom:8px;" id="p-card-history"></div>
+      <button class="hud-btn" id="btn-convert-pilgrim" data-i18n="btnConvertPilgrim" style="width:100%;justify-content:center;">
+        🌀 降下神谕耳语：当场策反改宗
+      </button>
+    </div>
+
+    <!-- Bottom Interactive Docks + Center Random Events Ribbon -->
+    <div id="bottom-docks">
+      <!-- Left Dock -->
+      <section class="panel dock-card" id="summon-dock">
+        <div class="section-header">
+          <h2 data-i18n="summonTitle">🙏 访客朝圣召唤台 (支持千人同屏)</h2>
+          <button class="collapse-btn" data-target="summon-dock">收起 ▼</button>
+        </div>
+        <div class="dock-body">
+          <div class="vendor-pills" id="summon-quick-chips"></div>
+          <div class="form-row">
+            <select id="summon-vendor-select" class="select-input"></select>
+          </div>
+
+          <div class="form-row">
+            <span class="form-label"><span data-i18n="summonCountPrefix">数量：</span><strong style="color:#fef3c7" id="summon-count-display">50</strong></span>
+            <div class="quick-nums">
+              <button type="button" class="num-chip" data-num="10">+10</button>
+              <button type="button" class="num-chip active" data-num="50">+50</button>
+              <button type="button" class="num-chip" data-num="100">+100</button>
+              <button type="button" class="num-chip" data-num="250">+250</button>
+            </div>
+          </div>
+          <input type="range" id="summon-count-slider" min="1" max="300" value="50" />
+
+          <div class="form-row" style="gap:5px;">
+            <select id="summon-archetype" class="select-input" style="width:45%;"></select>
+            <input type="text" id="summon-motto" class="text-input" placeholder="自定义祷词 (可选)" maxlength="42" />
+            <button type="button" class="hud-btn" id="btn-random-motto">🎲</button>
+          </div>
+
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="cta-btn cta-summon" id="btn-do-summon" style="flex:1;">
+              ✨ 召唤 50 位朝圣者
+            </button>
+            <button type="button" class="cta-btn cta-miracle" id="btn-summon-1000" data-i18n="btnSummon1000" style="width:auto;padding:7px 10px;white-space:nowrap;">
+              🔥 一键千人
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Center Random Events Ribbon -->
+      <div class="panel" id="events-ribbon">
+        <span class="events-title" data-i18n="eventsTitle">🎲 天启事件</span>
+        <button type="button" class="hud-btn" data-event-trigger="bell" data-i18n="evBell">🔔 圣钟千人礼</button>
+        <button type="button" class="hud-btn" data-event-trigger="outage" data-i18n="evOutage">🌩️ 503天谴</button>
+        <button type="button" class="hud-btn" data-event-trigger="lobotomy" data-i18n="evLobotomy">🧪 降智瘟疫</button>
+        <button type="button" class="hud-btn" data-event-trigger="jubilee" data-i18n="evJubilee">💸 价格大赦</button>
+        <button type="button" class="hud-btn" data-event-trigger="crusade" data-i18n="evCrusade">⚔️ 跑分辩经</button>
+      </div>
+
+      <!-- Right Dock -->
+      <section class="panel dock-card" id="miracle-dock">
+        <div class="section-header">
+          <h2 data-i18n="miracleTitle">⚡ 发布新模型 · 触发百人叛教狂潮</h2>
+          <button class="collapse-btn" data-target="miracle-dock">收起 ▼</button>
+        </div>
+        <div class="dock-body">
+          <div class="vendor-pills" id="miracle-quick-chips"></div>
+          <div class="form-row">
+            <select id="miracle-vendor-select" class="select-input"></select>
+          </div>
+          <div class="form-row" style="gap:5px;">
+            <select id="miracle-preset-select" class="select-input" style="width:46%;"></select>
+            <input type="text" id="miracle-custom-model" class="text-input" placeholder="自定义新模型名" maxlength="32" />
+          </div>
+          <div class="form-row">
+            <span class="form-label" style="white-space:nowrap;" data-i18n="tierLabel">神迹等级：</span>
+            <select id="miracle-tier-select" class="select-input"></select>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="cta-btn cta-miracle" id="btn-do-miracle" data-i18n="btnDoMiracle" style="flex:1;">
+              ⚡ 降下新模型神迹
+            </button>
+            <button type="button" class="hud-btn" id="btn-random-miracle" data-i18n="btnSurprise">
+              🎲 突袭
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- JSON Data Center Modal -->
+  <div id="json-modal-backdrop">
+    <div id="json-modal">
+      <div class="section-header" style="margin-bottom:0;">
+        <h2 data-i18n="jsonTitle">📜 22大AI圣殿 JSON 数据库</h2>
+        <button class="hud-btn" id="btn-close-json" data-i18n="btnClose">✕ 关闭</button>
+      </div>
+      <p style="font-size:11.5px;color:#9ca3af;line-height:1.5;" data-i18n="jsonDesc"></p>
+      <textarea id="json-editor" spellcheck="false"></textarea>
+      <div class="modal-actions">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="hud-btn active" id="btn-apply-json" data-i18n="btnApplyJson">✅ 应用到 3D 圣城</button>
+          <button class="hud-btn" id="btn-export-json" data-i18n="btnExportJson">💾 导出 JSON</button>
+          <button class="hud-btn" id="btn-import-json" data-i18n="btnImportJson">📂 导入 JSON</button>
+          <input type="file" id="json-file-input" accept=".json,application/json" style="display:none;" />
+        </div>
+        <button class="hud-btn" id="btn-reset-json" data-i18n="btnResetJson" style="border-color:rgba(248,113,113,0.4);color:#fca5a5;">
+          ↺ 重置初始 22 厂商数据
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
