@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>万模朝宗 · 硅基万神大教堂 | Pantheon of Models</title>
-  <link rel="stylesheet" href="./css/style.css?v=5.0.0" />
+  <link rel="stylesheet" href="./css/style.css?v=7.0.0" />
   <script type="importmap">
     {
       "imports": {
@@ -107,9 +107,47 @@
 
       <div id="game-toast"></div>
 
-      <!-- Bottom Razor-Thin 5-Slot RPG Skill Hotbar -->
+      <!-- Breaking Chaos Ticker (Fake News / LMSYS Scandal / Jensen / 429 Alert!) -->
+      <div id="chaos-ticker" data-tone="red"></div>
+
+      <!-- Programmer Cyber Fortune Slip Popup [T] -->
+      <div id="fortune-slip-card">
+        <div class="fs-grade">🎋 上上签</div>
+        <div class="fs-body"></div>
+      </div>
+
+      <!-- Steam-Style Chaos Achievement Pop-in Toast -->
+      <div id="achievement-toast">
+        <div class="ach-icon">🏆</div>
+        <div class="ach-copy">
+          <div class="ach-eyebrow">🏆 ACHIEVEMENT UNLOCKED</div>
+          <div class="ach-title">Title</div>
+          <div class="ach-desc">Description</div>
+        </div>
+      </div>
+
+      <!-- Humorous 429 Ban Auditor 6-Tap Woodfish Appeal Overlay -->
+      <div id="ban-appeal-overlay">
+        <div class="ban-appeal-card">
+          <div id="ban-appeal-title">🚨 HTTP 429 · 账号触发风控限流！</div>
+          <div id="ban-appeal-sub"></div>
+          <div class="ban-bar-track"><div id="ban-appeal-bar-fill"></div></div>
+          <button type="button" class="cta-btn cta-crisis" id="btn-ban-appeal-tap">🪵 狂敲木鱼申诉 (0/6)</button>
+        </div>
+      </div>
+
+      <!-- Bottom Razor-Thin 5-Slot RPG Skill Hotbar + Compact Chaos Weapon Strip -->
       <div id="crusade-action-dock">
-        <div id="fp-lock-pill">🎯 点击画面锁定鼠标瞄准 · WASD 移动 · Space 跳跃 · 左键/F 发射光弹 · V 切视角</div>
+        <div id="fp-lock-pill">🎯 点击锁定鼠标 · WASD/Space · 左键射击 · 右键/C 龙卷风 · Z/X 切武器 · T 求签 · P 蹦迪 · V 视角</div>
+        <div id="chaos-weapon-bar">
+          <button type="button" class="wp-pill active" data-weapon-idx="0"><span>🪵</span><span class="wp-name">神谕权杖</span></button>
+          <button type="button" class="wp-pill" data-weapon-idx="1"><span>🍌</span><span class="wp-name">4-bit降智射线</span></button>
+          <button type="button" class="wp-pill" data-weapon-idx="2"><span>🍚</span><span class="wp-name">白米饭大炮</span></button>
+          <button type="button" class="wp-pill" data-weapon-idx="3"><span>📰</span><span class="wp-name">假新闻震撼弹</span></button>
+          <span class="wp-sep"></span>
+          <button type="button" class="wp-pill wp-util" id="btn-chaos-fortune">🎋 求签 [T]</button>
+          <button type="button" class="wp-pill wp-util" id="btn-chaos-disco">🪩 蹦迪 [P]</button>
+        </div>
         <div class="panel crusade-dock-inner">
           <button type="button" id="btn-woodfish">
             <span class="wf-icon">🪵</span>
@@ -367,6 +405,11 @@
         </label>
       </div>
 
+      <div class="achievements-box">
+        <h3 id="achievements-section-title">🏆 搞事成就墙 (0/12)</h3>
+        <div id="achievements-grid"></div>
+      </div>
+
       <div class="history-box">
         <h3 id="history-section-title">📜 永久存档 · 历代圣战战绩记录</h3>
         <div id="history-lifetime-summary"></div>
@@ -403,6 +446,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=6.0.1"></script>
+  <script type="module" src="./js/main.js?v=7.0.0"></script>
 </body>
 </html>

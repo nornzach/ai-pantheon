@@ -1,5 +1,5 @@
 import { getLang, getVendorLocalized } from './i18n.js';
-import { soundEngine } from './audio.js?v=5.0.0';
+import { soundEngine } from './audio.js?v=7.0.0';
 
 // ============================================================================
 // CRUSADE ENGINE v5.0 — PERSISTENT SAVE & HISTORY · FIRST-PERSON ACTION LOOP
@@ -102,7 +102,10 @@ function loadHistoryArchive() {
     const raw = localStorage.getItem(CRUSADE_HISTORY_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && parsed.lifetime && Array.isArray(parsed.matches)) return parsed;
+      if (parsed && parsed.lifetime && Array.isArray(parsed.matches)) {
+        if (!Array.isArray(parsed.achievements)) parsed.achievements = [];
+        return parsed;
+      }
     }
   } catch (e) {}
   return {
@@ -114,7 +117,8 @@ function loadHistoryArchive() {
       totalCrisesSaved: 0,
       allVisitedShrines: []
     },
-    matches: []
+    matches: [],
+    achievements: []
   };
 }
 
@@ -122,6 +126,7 @@ export class CrusadeGameController {
   constructor(game, avatar) {
     this.game = game;
     this.avatar = avatar;
+    this.chaos = null;
 
     this.mode = 'crusade'; // 'crusade' | 'sandbox'
     this.phase = 'onboarding'; // 'onboarding' | 'playing' | 'finished' | 'endless'
@@ -256,6 +261,10 @@ export class CrusadeGameController {
     localStorage.removeItem(CRUSADE_SAVE_KEY);
     localStorage.removeItem(CRUSADE_HISTORY_KEY);
     this.history = loadHistoryArchive();
+    if (this.chaos) {
+      this.chaos.unlockedAchievements.clear();
+      this.chaos.renderAchievementsInSettings();
+    }
     this.clearCrisis();
     this.avatar.despawn();
     document.getElementById('settings-modal-backdrop')?.classList.remove('open');
@@ -566,6 +575,7 @@ export class CrusadeGameController {
     this.renderSettingsModalState();
     this.renderHistoryList();
     this.updateGameHUD();
+    if (this.chaos) this.chaos.refreshChaosUI();
     if (this.activeCrisis) this.renderCrisisBanner();
     if (document.getElementById('report-modal-backdrop')?.classList.contains('open')) {
       this.renderReportCardModal();
@@ -573,28 +583,40 @@ export class CrusadeGameController {
   }
 
   // ============================================================================
-  // REAL-TIME PRIMARY ACTION [LMB / F]: SCEPTER STRIKE + WOODFISH + ORACLE BOLT!
+  // REAL-TIME PRIMARY ACTION [LMB / F]: SCEPTER STRIKE + WOODFISH + CHAOS WEAPONS!
   // ============================================================================
   primaryStrike() {
     if (this.mode !== 'crusade' || (this.phase !== 'playing' && this.phase !== 'endless')) return;
+    if (this.chaos && !this.chaos.canFireActiveWeapon()) return;
 
     this.stats.woodfishTaps++;
     this.history.lifetime.totalWoodfish += 1;
-    this.combo = Math.min(30, this.combo + 1);
+    this.combo = Math.min(35, this.combo + 1);
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
     this.comboDecayTimer = 2.6;
 
+    // Auto-trigger Fever Disco Mode at 25+ Combo!
+    if (this.combo >= 25 && this.chaos && this.chaos.feverDiscoTimer <= 0 && this.chaos.feverDiscoCooldown <= 0) {
+      this.chaos.triggerFeverDisco(true);
+    }
+
     const isCrit = Math.random() < 0.16 || this.combo % 10 === 0;
     const ocMul = this.avatar.overclockTimer > 0 ? this.avatar.overclockMultiplier : 1.0;
-    const mult = (1 + Math.min(2.0, (this.combo - 1) * 0.08)) * ocMul;
+    const discoMul = this.chaos && this.chaos.feverDiscoTimer > 0 ? 3.0 : 1.0;
+    const mult = (1 + Math.min(2.0, (this.combo - 1) * 0.08)) * ocMul * discoMul;
     const gain = Math.round((isCrit ? 15 : 8) * mult);
     this.mana = Math.min(999, this.mana + gain);
 
     const vendor = this.game.data.vendors.find((v) => v.id === this.patronVendorId);
     if (vendor) vendor.faith += gain * 2;
 
-    soundEngine.playWoodfish(this.combo, isCrit);
-    this.avatar.fireOracleBolt(this.activeCrisis ? this.activeCrisis.vendorId : null);
+    const activeWeapon = this.chaos ? this.chaos.getActiveWeapon() : null;
+    if (!activeWeapon || activeWeapon.id === 'staff') {
+      soundEngine.playWoodfish(this.combo, isCrit);
+    } else {
+      this.chaos.onWeaponFired();
+    }
+    this.avatar.fireOracleBolt(this.activeCrisis ? this.activeCrisis.vendorId : null, activeWeapon);
 
     const btn = document.getElementById('btn-woodfish');
     if (btn) {
@@ -643,9 +665,13 @@ export class CrusadeGameController {
     this.updateGameHUD();
   }
 
-  // Real-time [E] Context Interaction: Mascots -> Parade Offering -> Street Debate!
+  // Real-time [E] Context Interaction: Jensen / Back-of-Stele Cheat -> Mascots -> Parade Offering -> Street Debate!
   contextInteract() {
     if (this.mode !== 'crusade' || !this.avatar.active) return;
+    if (this.chaos && this.chaos.tryContextInteract()) {
+      this.markTutorialAction();
+      return;
+    }
     const isEn = getLang() === 'en';
 
     // 1. Interact with nearby Mascot Statue (Whale-Chan, Claude-Chan, Buff Liang!)
@@ -1344,8 +1370,12 @@ export class CrusadeGameController {
     // Live Contextual Reticle Prompt (Real-time 3D Interaction!)
     const ctxEl = document.getElementById('fp-context-prompt');
     if (ctxEl) {
+      const chaosCtx = this.chaos ? this.chaos.getContextPrompt() : null;
       const ac = this.avatar.aimContext;
-      if (ac?.kind === 'mascot') {
+      if (chaosCtx) {
+        ctxEl.textContent = chaosCtx.text;
+        ctxEl.classList.add('show');
+      } else if (ac?.kind === 'mascot') {
         ctxEl.textContent = isEn
           ? `[E] Receive Blessing from ${ac.target.nameEn}`
           : `[E] 参拜 ${ac.target.nameZh} 领取专属神光赐福！`;
@@ -1371,18 +1401,18 @@ export class CrusadeGameController {
     if (lockPill) {
       if (this.avatar.cameraMode === 'firstPerson' && !this.avatar.pointerLocked) {
         lockPill.textContent = isEn
-          ? '🎯 Click 3D View for Mouse Look · WASD Move · Shift Sprint · Space Jump · V Switch View · ESC Unlock'
-          : '🎯 点击画面锁定鼠标瞄准 · WASD 移动 · Shift 冲刺 · Space 跳跃 · 左键/F 发射光弹 · V 切视角';
+          ? '🎯 Click to Aim · WASD/Space · LMB Fire · RMB/C Tornado · Z/X Weapons · E Interact · V View'
+          : '🎯 点击锁定瞄准 · WASD/Space · 左键射击 · 右键/C 龙卷风 · Z/X 切武器 · E 买瓜/刷榜 · V 视角';
         lockPill.style.display = 'inline-block';
       } else if (this.avatar.cameraMode === 'firstPerson' && this.avatar.pointerLocked) {
         lockPill.textContent = isEn
-          ? 'WASD Move · Space Jump · LMB/F Fire Oracle · E Interact · 1-4 Skills · V 3rd-Person · ESC Unlock'
-          : 'WASD 移动 · Space 跳 · 左键/F 发射神谕 · E 互动 · 1-4 技能 · V 切第三人称 · ESC 解锁鼠标';
+          ? 'LMB Fire · RMB/C Tornado · Wheel/Z/X Weapons · E Interact · T Fortune · P Disco · ESC Unlock'
+          : '左键射击 · 右键/C 吸人龙卷风 · 滚轮/Z/X 切武器 · E 互动/买瓜 · T 求签 · P 蹦迪 · ESC 解锁';
         lockPill.style.display = 'inline-block';
       } else {
         lockPill.textContent = isEn
-          ? 'Third-Person View · WASD / Click Ground · Press [V] for First-Person Action!'
-          : '第三人称自由视角 · WASD / 点地移动 · 按 [V] 切回第一人称动作视角';
+          ? 'Third-Person View · WASD / Click Ground · RMB/C Tornado · Press [V] for First-Person!'
+          : '第三人称自由视角 · WASD / 点地移动 · 右键/C 龙卷风 · 按 [V] 切回第一人称';
         lockPill.style.display = 'inline-block';
       }
     }
@@ -1692,22 +1722,45 @@ export class CrusadeGameController {
       ctx.fillText(tile.sub, tx + tW / 2, ty + 110);
     });
 
-    const qY = 964;
+    const qY = 954;
     ctx.fillStyle = 'rgba(232, 199, 123, 0.08)';
     ctx.strokeStyle = 'rgba(232, 199, 123, 0.35)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(cardX, qY, cardW, 114, 14);
+    ctx.roundRect(cardX, qY, cardW, 134, 14);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#fef3c7';
-    ctx.font = '600 18.5px "PingFang SC", Georgia, serif';
-    this._wrapText(ctx, `“${evalRes.verdict}”`, W / 2, qY + 46, cardW - 56, 32);
+    ctx.font = '600 18px "PingFang SC", Georgia, serif';
+    this._wrapText(ctx, `“${evalRes.verdict}”`, W / 2, qY + 38, cardW - 56, 28);
+
+    // Stamp unlocked Chaos Achievements + Cyber Fortune onto Report Card!
+    const medals = this.chaos ? this.chaos.getUnlockedMedalsSummary() : [];
+    const medalLine =
+      medals.length > 0
+        ? `${isEn ? '🏆 Chaos Medals' : '🏆 搞事成就'} (${medals.length}/12): ${medals.map((m) => m.icon).join(' ')}`
+        : isEn
+          ? '🏆 Chaos Medals (0/12) — Try Jensen\'s GPU Stand & Tornado next!'
+          : '🏆 搞事成就 (0/12) — 快去找老黄买瓜或放个赛博龙卷风！';
+    ctx.fillStyle = '#fde047';
+    ctx.font = '700 16px "PingFang SC", -apple-system, sans-serif';
+    ctx.fillText(medalLine, W / 2, qY + 96);
+
+    if (this.chaos?.latestFortune) {
+      const f = this.chaos.latestFortune;
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '600 14px "PingFang SC", sans-serif';
+      ctx.fillText(
+        isEn ? `🎋 Cyber Fortune: ${f.gradeEn}` : `🎋 赛博求签：${f.gradeZh}`,
+        W / 2,
+        qY + 121
+      );
+    }
 
     ctx.fillStyle = 'rgba(232, 199, 123, 0.72)';
     ctx.font = '700 18px -apple-system, sans-serif';
-    ctx.fillText('https://zhaozachs.com  ·  Pantheon of Models 3D', W / 2, H - 72);
+    ctx.fillText('https://zhaozachs.com  ·  Pantheon of Models 3D', W / 2, H - 62);
 
     return canvas.toDataURL('image/png');
   }

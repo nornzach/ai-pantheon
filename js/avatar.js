@@ -27,19 +27,33 @@ function nearestBridgeAngle(x, z) {
   return best;
 }
 
-function getGroundY(x, z) {
+function isInsideMirrorLake(x, z) {
+  const r = Math.hypot(x, z);
+  if (r <= 14.5 || r >= 39.2) return false;
+  const ba = nearestBridgeAngle(x, z);
+  const bx = Math.cos(ba);
+  const bz = Math.sin(ba);
+  const along = x * bx + z * bz;
+  const perp = -x * bz + z * bx;
+  if (Math.abs(perp) <= 3.2 && along > 0) return false;
+  return true;
+}
+
+function getGroundY(x, z, inLake = false) {
+  if (inLake && isInsideMirrorLake(x, z)) return -0.16;
   const r = Math.hypot(x, z);
   if (r <= 10.8) return 1.38;
   if (r <= 12.6) return 0.92;
   if (r <= 14.5) return 0.48;
   if (r < 39.2) {
+    if (isInsideMirrorLake(x, z)) return -0.16;
     const t = Math.max(0, Math.min(1, (r - 14.5) / (39.2 - 14.5)));
     return 0.25 + Math.sin(t * Math.PI) * 1.45;
   }
   return 0.04;
 }
 
-function clampOutOfLake(pos, prevPos) {
+function clampOutOfLake(pos, prevPos, allowLake = false) {
   const r = Math.hypot(pos.x, pos.z);
   if (r <= 14.5 || r >= 39.2) {
     if (r > 147) {
@@ -49,6 +63,7 @@ function clampOutOfLake(pos, prevPos) {
     }
     return;
   }
+  if (allowLake) return;
   const ba = nearestBridgeAngle(pos.x, pos.z);
   const bx = Math.cos(ba);
   const bz = Math.sin(ba);
@@ -110,6 +125,8 @@ export class PlayerAvatarController {
     this.overclockTimer = 0;
     this.overclockMultiplier = 2.0;
     this.h100Cooldown = 0;
+    this.twigTimer = 0;
+    this.inLake = false;
     this.bowTimer = 0;
     this.swingTimer = 0;
     this.animTime = 0;
@@ -419,7 +436,7 @@ export class PlayerAvatarController {
       else if (e.code === 'Space' && this.cameraMode === 'firstPerson') {
         e.preventDefault();
         if (this.grounded) {
-          this.vy = 11.4;
+          this.vy = this.inLake ? 15.8 : 11.4;
           this.grounded = false;
         }
       } else if (l === 'v') {
@@ -656,11 +673,21 @@ export class PlayerAvatarController {
     }
   }
 
-  fireOracleBolt(activeCrisisVendorId = null) {
+  setWeaponTheme(weaponDef) {
+    if (!weaponDef || !this.fpGemMat) return;
+    this.fpGemMat.color.set(weaponDef.color || '#fde047');
+    this.fpGemMat.emissive.set(weaponDef.color || '#fbbf24');
+  }
+
+  fireOracleBolt(activeCrisisVendorId = null, weaponDef = null) {
     this.swingTimer = 0.24;
     if (!this.active) return;
 
-    const colHex = `#${this.accentMat.color.getHexString()}`;
+    const wId = weaponDef?.id || 'staff';
+    const colHex = weaponDef?.color || `#${this.accentMat.color.getHexString()}`;
+    const speed = weaponDef?.boltSpeed || 92;
+    const gravity = weaponDef?.gravity || 0;
+    const scale = (weaponDef?.boltScale || 1.0) * (this.twigTimer > 0 ? 0.48 : 1.0);
     if (this.particles) this.particles.emitMeritSpark(this.pos);
 
     const origin = new THREE.Vector3();
@@ -673,19 +700,26 @@ export class PlayerAvatarController {
       dir.set(-Math.sin(this.yaw), 0.02, -Math.cos(this.yaw)).normalize();
       origin.copy(this.pos).add(new THREE.Vector3(0, 1.5, 0)).addScaledVector(dir, 1.0);
     }
+    if (gravity > 0) {
+      dir.y += 0.14;
+      dir.normalize();
+    }
 
     const mesh = new THREE.Mesh(
       this.boltGeo,
-      new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.95 })
+      new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.96 })
     );
+    mesh.scale.setScalar(scale);
     mesh.position.copy(origin);
     this.scene.add(mesh);
 
     this.bolts.push({
       mesh,
-      vel: dir.multiplyScalar(92),
-      life: 0.95,
+      vel: dir.multiplyScalar(speed),
+      gravity,
+      life: wId === 'fakenews' ? 0.72 : 1.15,
       colorHex: colHex,
+      weaponId: wId,
       crisisVendorId: activeCrisisVendorId
     });
   }
@@ -773,11 +807,16 @@ export class PlayerAvatarController {
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
       b.life -= dt;
+      if (b.gravity > 0) b.vel.y -= b.gravity * dt;
       b.mesh.position.addScaledVector(b.vel, dt);
 
       let hit = false;
 
-      if (b.crisisVendorId) {
+      if (this.callbacks.checkExtraBoltHit && this.callbacks.checkExtraBoltHit(b)) {
+        hit = true;
+      }
+
+      if (!hit && b.crisisVendorId) {
         const cAltar = this.world.altars.get(b.crisisVendorId);
         if (cAltar && b.mesh.position.distanceTo(cAltar.steleWorldPos) < 9.5) {
           hit = true;
@@ -788,19 +827,40 @@ export class PlayerAvatarController {
 
       if (!hit) {
         const list = this.pilgrimMgr.pilgrims;
+        const hitR2 = b.weaponId === 'staff' ? 3.4 : 4.8;
         for (let j = 0; j < list.length; j++) {
           const p = list[j];
           if (!p.visible || p.vendorId === this.vendorId) continue;
           const dx = p.pos.x - b.mesh.position.x;
           const dz = p.pos.z - b.mesh.position.z;
           const dy = p.pos.y + 0.75 - b.mesh.position.y;
-          if (dx * dx + dz * dz + dy * dy < 3.4) {
+          if (dx * dx + dz * dz + dy * dy < hitR2) {
             hit = true;
-            const res = this.convertPilgrimIntoParade(p);
-            if (res && this.callbacks.onBoltConvert) this.callbacks.onBoltConvert(res);
+            if (b.weaponId === 'staff') {
+              const res = this.convertPilgrimIntoParade(p);
+              if (res && this.callbacks.onBoltConvert) this.callbacks.onBoltConvert(res);
+            } else if (this.callbacks.onChaosBoltImpact) {
+              this.callbacks.onChaosBoltImpact({
+                weaponId: b.weaponId,
+                hitPos: b.mesh.position.clone(),
+                directPilgrim: p
+              });
+            }
             break;
           }
         }
+      }
+
+      const groundHit = b.mesh.position.y <= 0.28;
+      if (!hit && (groundHit || (b.weaponId === 'fakenews' && b.life <= 0))) {
+        if (b.weaponId !== 'staff' && this.callbacks.onChaosBoltImpact) {
+          this.callbacks.onChaosBoltImpact({
+            weaponId: b.weaponId,
+            hitPos: b.mesh.position.clone(),
+            directPilgrim: null
+          });
+        }
+        hit = true;
       }
 
       if (hit || b.life <= 0 || b.mesh.position.y < -2) {
@@ -830,6 +890,7 @@ export class PlayerAvatarController {
       if (this.overclockTimer <= 0) this.overclockMultiplier = 2.0;
     }
     if (this.h100Cooldown > 0) this.h100Cooldown = Math.max(0, this.h100Cooldown - dt);
+    if (this.twigTimer > 0) this.twigTimer = Math.max(0, this.twigTimer - dt);
     if (this.swingTimer > 0) this.swingTimer = Math.max(0, this.swingTimer - dt);
     this.mascotCooldowns.forEach((val, key) => {
       if (val > 0) this.mascotCooldowns.set(key, Math.max(0, val - dt));
@@ -840,7 +901,8 @@ export class PlayerAvatarController {
 
     const sprintMul = this.keys.shift ? 1.55 : 1.0;
     const buffMul = this.overclockTimer > 0 ? 1.4 : 1.0;
-    const speed = this.baseSpeed * sprintMul * buffMul;
+    const lakeMul = this.inLake ? 0.72 : 1.0;
+    const speed = this.baseSpeed * sprintMul * buffMul * lakeMul;
     const prevPos = this.pos.clone();
     let moving = false;
 
@@ -887,8 +949,13 @@ export class PlayerAvatarController {
       }
     }
 
-    clampOutOfLake(this.pos, prevPos);
-    const floorY = getGroundY(this.pos.x, this.pos.z);
+    const allowLake = this.inLake || (!this.grounded && this.pos.y > 0.65);
+    clampOutOfLake(this.pos, prevPos, allowLake);
+    const nowOverLake = isInsideMirrorLake(this.pos.x, this.pos.z);
+    if (!nowOverLake && this.inLake) {
+      this.inLake = false;
+    }
+    const floorY = getGroundY(this.pos.x, this.pos.z, this.inLake || nowOverLake);
 
     if (!this.grounded || this.pos.y > floorY + 0.01) {
       this.vy -= 28.0 * dt;
@@ -897,6 +964,10 @@ export class PlayerAvatarController {
         this.pos.y = floorY;
         this.vy = 0;
         this.grounded = true;
+        if (nowOverLake && !this.inLake) {
+          this.inLake = true;
+          if (this.callbacks.onEnteredLake) this.callbacks.onEnteredLake();
+        }
       }
     } else {
       this.pos.y = floorY;
@@ -914,6 +985,9 @@ export class PlayerAvatarController {
       this.camera.quaternion.setFromEuler(this._fpEuler);
 
       const swingProgress = this.swingTimer > 0 ? Math.sin((this.swingTimer / 0.24) * Math.PI) : 0;
+      const targetWandScale = this.twigTimer > 0 ? 0.26 : 0.62;
+      const curS = this.fpWeaponGroup.scale.x;
+      this.fpWeaponGroup.scale.setScalar(curS + (targetWandScale - curS) * Math.min(1, dt * 8));
       const scep = this.fpWeaponGroup.userData.scepter;
       this.fpWeaponGroup.position.set(
         0.54 + bobX * 0.35 - swingProgress * 0.14,

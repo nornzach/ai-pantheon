@@ -213,6 +213,82 @@ class SacredAudioEngine {
       this.playTone(f * 2, dur * 0.7, 'sine', 0.06, d + 0.02);
     });
   }
+
+  // Comedic 4-bit Lobotomy Ray glitch zap!
+  playLobotomyZap() {
+    if (this.muted) return;
+    this.init();
+    this.playTone(740, 0.08, 'square', 0.14, 0, 220);
+    this.playTone(260, 0.12, 'sawtooth', 0.13, 0.06, 890);
+    this.playTone(340, 0.14, 'triangle', 0.12, 0.13, 150);
+  }
+
+  // Soft plump "poof + nom" for White Rice Cannon!
+  playRiceLaunch() {
+    if (this.muted) return;
+    this.init();
+    this.playTone(240, 0.14, 'sine', 0.24, 0, 460);
+    this.playTone(580, 0.09, 'triangle', 0.14, 0.08, 360);
+  }
+
+  // Fake News breaking-alert horn + chaotic boom
+  playFakeNewsBoom() {
+    if (this.muted) return;
+    this.init();
+    this.playTone(150, 0.6, 'sawtooth', 0.26, 0, 52);
+    [660, 880, 660, 880].forEach((f, i) => {
+      this.playTone(f, 0.1, 'square', 0.11, i * 0.09);
+    });
+  }
+
+  // Vacuum tornado whoosh + yeet launch squeak!
+  playTornadoLaunch() {
+    if (this.muted) return;
+    this.init();
+    this.playTone(180, 0.35, 'sawtooth', 0.22, 0, 920);
+    this.playTone(520, 0.28, 'sine', 0.16, 0.06, 1380);
+  }
+
+  // Water splash for jumping into the Mirror Lake liquid-cooling pool!
+  playSplash() {
+    if (this.muted) return;
+    this.init();
+    this.playTone(320, 0.25, 'sine', 0.22, 0, 110);
+    this.playTone(640, 0.18, 'triangle', 0.14, 0.05, 240);
+  }
+
+  // Steam-style Achievement Unlock "ding-dong!" chime
+  playAchievement() {
+    if (this.muted) return;
+    this.init();
+    this.playTone(659.25, 0.18, 'triangle', 0.22, 0);
+    this.playTone(987.77, 0.38, 'triangle', 0.24, 0.11);
+    this.playTone(1318.5, 0.45, 'sine', 0.12, 0.18);
+  }
+
+  // 8-bit Cyber Woodfish Disco Beat step (called on 16th-note pulse during Fever Time!)
+  playDiscoStep(step) {
+    if (this.muted) return;
+    this.init();
+    const bassNotes = [130.81, 130.81, 155.56, 174.61, 196.0, 174.61, 155.56, 146.83];
+    const leadNotes = [523.25, 0, 622.25, 698.46, 783.99, 0, 1046.5, 783.99];
+    // Kick on every 2nd beat
+    if (step % 2 === 0) {
+      this.playTone(125, 0.11, 'sine', 0.24, 0, 42);
+    }
+    // Cyber Woodfish off-beat tok!
+    if (step % 2 === 1) {
+      this.playTone(640, 0.06, 'triangle', 0.14, 0, 430);
+    }
+    // Funky synth bass
+    const b = bassNotes[step % bassNotes.length];
+    this.playTone(b, 0.13, 'sawtooth', 0.08, 0);
+    // Arcade lead arpeggio
+    const l = leadNotes[step % leadNotes.length];
+    if (l > 0) {
+      this.playTone(l, 0.12, 'square', 0.065, 0);
+    }
+  }
 }
 
 export const soundEngine = new SacredAudioEngine();

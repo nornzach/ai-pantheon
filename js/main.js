@@ -7,14 +7,15 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { PantheonWorld, ATMOSPHERES } from './world.js?v=6.0.1';
-import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=5.0.0';
+import { PilgrimManager, getPilgrimDisplayName } from './pilgrims.js?v=7.0.0';
 import { FineParticleSystem } from './particles.js';
 import { createCelestialEnvironmentMap } from './textures.js?v=6.0.1';
 import { SanctumEventEngine, generateDynamicChant } from './events.js';
 import { getLang, setLang, t, getVendorLocalized, UI_TEXT } from './i18n.js';
-import { soundEngine } from './audio.js?v=5.0.0';
-import { PlayerAvatarController } from './avatar.js?v=6.0.0';
-import { CrusadeGameController } from './crusade.js?v=5.0.0';
+import { soundEngine } from './audio.js?v=7.0.0';
+import { PlayerAvatarController } from './avatar.js?v=7.0.0';
+import { CrusadeGameController } from './crusade.js?v=7.0.0';
+import { ChaosEngine } from './chaos.js?v=7.0.0';
 
 const STORAGE_KEY = 'ai_pantheon_world_json_v3_22vendors';
 
@@ -40,6 +41,7 @@ class AIPantheonGame {
     this.eventEngine = null;
     this.avatar = null;
     this.crusade = null;
+    this.chaos = null;
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.cinematicMode = false;
 
@@ -209,7 +211,8 @@ class AIPantheonGame {
       onFaithGain: (vendorId, amount) => {
         const v = this.data.vendors.find((x) => x.id === vendorId);
         if (v) v.faith += amount;
-      }
+      },
+      onLaunchLand: (pilgrim) => this.chaos?.onPilgrimLaunchLand(pilgrim)
     });
     this.pilgrimMgr.populateInitialFromData();
     this.eventEngine = new SanctumEventEngine(this);
@@ -231,6 +234,39 @@ class AIPantheonGame {
         onPrimaryStrike: () => this.crusade?.primaryStrike(),
         onBoltConvert: (res) => this.crusade?.handleBoltConversion(res),
         onBoltHitCrisis: () => this.crusade?.tapCrisisAction(),
+        onChaosBoltImpact: (info) => this.chaos?.handleBoltImpact(info),
+        checkExtraBoltHit: (b) => {
+          if (!this.chaos) return false;
+          // Direct hit on chasing 429 Ban Auditor!
+          if (this.chaos.auditorState.active) {
+            const ad = Math.hypot(
+              b.mesh.position.x - this.chaos.auditorState.pos.x,
+              b.mesh.position.z - this.chaos.auditorState.pos.z
+            );
+            if (ad < 3.0 && b.mesh.position.y < 5.5) {
+              this.chaos.damageBanAuditor(b.weaponId === 'fakenews' ? 2 : 1);
+              return true;
+            }
+          }
+          // Direct White Rice hit on Whale-Chan!
+          if (b.weaponId === 'rice' && this.world.mascots) {
+            const whale = this.world.mascots.mascots.find((m) => m.id === 'whale-chan');
+            if (
+              whale &&
+              Math.hypot(b.mesh.position.x - whale.worldPos.x, b.mesh.position.z - whale.worldPos.z) < 4.5 &&
+              b.mesh.position.y < 6.8
+            ) {
+              this.chaos.handleBoltImpact({
+                weaponId: 'rice',
+                hitPos: whale.worldPos.clone(),
+                directPilgrim: null
+              });
+              return true;
+            }
+          }
+          return false;
+        },
+        onEnteredLake: () => this.chaos?.onPlayerEnteredLake(),
         onCameraModeChange: () => {
           this.crusade?.updateGameHUD();
           this.crusade?.renderSettingsModalState();
@@ -270,6 +306,8 @@ class AIPantheonGame {
       }
     );
     this.crusade = new CrusadeGameController(this, this.avatar);
+    this.chaos = new ChaosEngine(this, this.avatar, this.crusade);
+    this.crusade.chaos = this.chaos;
   }
 
   playBellSound() {
@@ -990,7 +1028,7 @@ class AIPantheonGame {
             const dist = Math.hypot(pilgrim.pos.x - this.avatar.pos.x, pilgrim.pos.z - this.avatar.pos.z);
             if (dist <= 14.5) {
               this.avatar.nearbyEnemy = pilgrim;
-              this.crusade.triggerStreetDebate();
+              this.crusade.contextInteract();
             } else {
               this.avatar.setMoveDestination(pilgrim.pos);
               this.crusade.showGameToast(
@@ -1208,6 +1246,7 @@ class AIPantheonGame {
     if (this.eventEngine) this.eventEngine.update(dt);
     if (this.avatar) this.avatar.update(dt, elapsed);
     if (this.crusade) this.crusade.update(dt);
+    if (this.chaos) this.chaos.update(dt, elapsed);
 
     const followerCounts = this.pilgrimMgr.getFollowerCounts();
     const leaderId = this.getLeaderVendorId(followerCounts);

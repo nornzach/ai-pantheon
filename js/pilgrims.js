@@ -155,6 +155,7 @@ export class PilgrimManager {
     this.geos = createSharedInstancedGeometries();
     this.pilgrims = [];
     this.nextId = 1;
+    this.feverDiscoActive = false;
 
     // Color lookup map per vendor
     this.vendorColorMap = new Map();
@@ -826,6 +827,73 @@ export class PilgrimManager {
           p.pos.y = 0;
           p.state = 'WORSHIPPING';
         }
+      } else if (p.state === 'LOBOTOMIZED') {
+        // 4-bit Quantization Ray victim: spinning wildly in circles with googly eyes shouting "9.11 > 9.9!"
+        p.stateTimer -= dt;
+        p.yaw += dt * 7.5;
+        const wobble = elapsed * 16 + p.animPhase;
+        p.pos.y = Math.abs(Math.sin(wobble * 0.6)) * 0.24;
+        bodyPitch = Math.sin(wobble) * 0.32;
+        bodyRoll = Math.cos(wobble * 0.8) * 0.28;
+        headYaw = Math.sin(wobble * 1.4) * 0.95;
+        armLPitch = -2.2 + Math.sin(wobble) * 0.7;
+        armRPitch = -2.2 - Math.sin(wobble) * 0.7;
+        eyeScaleX = 1.65;
+        eyeScaleY = 1.65;
+        showExcl = true;
+        if (p.stateTimer <= 0) {
+          p.pos.y = 0;
+          p.state = 'WALKING';
+        }
+      } else if (p.state === 'RICE_FED') {
+        // Hit by White Rice Cannon: happily bouncing & devouring rice before marching to new Patron!
+        p.stateTimer -= dt;
+        const nom = elapsed * 14 + p.animPhase;
+        p.pos.y = Math.abs(Math.sin(nom)) * 0.26;
+        bodyPitch = 0.22 + Math.sin(nom * 2) * 0.12;
+        armLPitch = -1.6;
+        armRPitch = -1.6;
+        headPitch = Math.sin(nom * 2) * 0.25;
+        if (p.stateTimer <= 0) {
+          p.pos.y = 0;
+          p.state = 'STAMPEDING';
+        }
+      } else if (p.state === 'VORTEX_SWIRL') {
+        // Lifted into midair by Player's Cyber Vacuum Tornado! Position is updated by ChaosEngine.
+        p.yaw += dt * 14.0;
+        bodyPitch = 0.55;
+        bodyRoll = Math.sin(elapsed * 20 + p.animPhase) * 0.45;
+        armLPitch = -2.8;
+        armRPitch = -2.8;
+        eyeScaleX = 1.6;
+        eyeScaleY = 1.6;
+        showExcl = true;
+      } else if (p.state === 'LAUNCHED') {
+        // Yeeted across the 310m cathedral in a hilarious ballistic parabola!
+        if (!p.vel) p.vel = new THREE.Vector3(0, 10, 0);
+        p.vel.y -= 26.0 * dt;
+        p.pos.addScaledVector(p.vel, dt);
+        p.yaw += dt * 11.0;
+        bodyPitch = 0.85;
+        bodyRoll = elapsed * 8;
+        armLPitch = -2.9;
+        armRPitch = -2.9;
+        showExcl = true;
+        if (p.pos.y <= 0.04) {
+          p.pos.y = 0;
+          // Clamp inside outer island rim
+          const rr = Math.hypot(p.pos.x, p.pos.z);
+          if (rr > 144) {
+            p.pos.x *= 144 / rr;
+            p.pos.z *= 144 / rr;
+          }
+          p.state = 'WALKING';
+          if (p.onLaunchLand) {
+            const cb = p.onLaunchLand;
+            p.onLaunchLand = null;
+            cb(p);
+          }
+        }
       } else if (p.state === 'PARADE_FOLLOW') {
         // Joyfully marching in single-file parade behind the Player's Hero Avatar!
         const cyc = elapsed * 14 + p.animPhase;
@@ -1064,10 +1132,11 @@ export class PilgrimManager {
         }
         eyeScaleY = isBlinking ? 0.12 : 0.7;
 
-        const miracleExcite = altar && altar.miracleTimer > 0 ? 1.7 : 1.0;
+        const miracleExcite = this.feverDiscoActive ? 2.4 : altar && altar.miracleTimer > 0 ? 1.7 : 1.0;
         const t = elapsed * 2.3 * miracleExcite + p.animPhase;
+        const activeStyle = this.feverDiscoActive ? 2 : p.worshipStyle;
 
-        if (p.worshipStyle === 0) {
+        if (activeStyle === 0) {
           // Pose 0: Grand Five-Point Kowtow Prostration (`三跪九叩大礼拜`)
           const cycle = (t * 0.5) % (Math.PI * 2);
           const wave = Math.sin(cycle);
@@ -1089,7 +1158,7 @@ export class PilgrimManager {
             headPitch = -lift * 0.35;
           }
           p.pos.y = 0;
-        } else if (p.worshipStyle === 1) {
+        } else if (activeStyle === 1) {
           // Pose 1: Tapping Cyber Wooden Fish (`敲赛博木鱼诵经`)
           bodyPitch = 0.18;
           bodyRoll = Math.sin(t * 0.8) * 0.05;
@@ -1106,7 +1175,7 @@ export class PilgrimManager {
               this.particles.emitMeritSpark(p.pos);
             }
           }
-        } else if (p.worshipStyle === 2) {
+        } else if (activeStyle === 2) {
           // Pose 2: Synchronized Choral Lightstick Hymn (`双持圣棒合唱应援`)
           const beat = t * 1.9;
           const bounce = Math.abs(Math.sin(beat));
